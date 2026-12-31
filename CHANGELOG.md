@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.4.0 — 2027-01-01
+
+- **Hotspot Wi-Fi direct link (SimLink):** Dual-transport link over local Wi-Fi and Android hotspot (`ap0`/`swlan0` TCP port `47820` + Bonjour `_tether._tcp`), carrying the same P-256 + AES-256-GCM encrypted sessions and 16 kHz Opus call audio alongside BLE wake/fallback.
+- **Hotspot ADB auto-detection:** Automatically detects loopback TCP ADB (`127.0.0.1:5555`) when the Android phone is hosting a hotspot without external Wi-Fi.
+- **Modernized Android & iOS UI:** Redesigned Android screens (`MainActivity`, `PairActivity`, `SettingsActivity`, `HelpActivity`, `DialerActivity`, `CallActivity`) in Jetpack Compose + Material 3 with Estedad typography, plus iOS transport/latency pills in Link and InCall views.
+
 - When Android rejects a saved wireless debugging pairing, Tether offers Pair again and keeps the dialer available. It also reports audio helper startup failures after pairing.
 
 - Tether opens full-screen Recents with a collapsible keypad, caller details, name and number search and call filters. Tether Client expands a row before calling and adds a keypad shortcut.

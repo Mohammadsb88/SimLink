@@ -2,10 +2,13 @@
 <!-- Dark first: these are the colors in both day and night mode. -->
 <resources>
     <color name="accent">#2FD3BE</color>
-    <color name="background">#0B0F10</color>
-    <color name="surface">#161C1D</color>
-    <color name="text">#ECF2F1</color>
-    <color name="muted">#8E9A98</color>
+    <color name="accent_dim">#164A45</color>
+    <color name="background">#080C0E</color>
+    <color name="surface">#12181B</color>
+    <color name="surface_elevated">#1A2327</color>
+    <color name="surface_border">#243137</color>
+    <color name="text">#EFF5F4</color>
+    <color name="muted">#8B9B99</color>
     <color name="ok">#4CD787</color>
     <color name="warn">#F0B03F</color>
     <color name="bad">#FF5F57</color>

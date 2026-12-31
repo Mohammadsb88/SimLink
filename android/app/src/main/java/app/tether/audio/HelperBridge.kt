@@ -422,7 +422,13 @@ class HelperBridge(private val ctx: Context) {
     }
 
     /** TCP debugging (`adb tcpip`) is set up: adbd is reachable on 127.0.0.1 without Wi-Fi. */
-    private fun legacy(): Boolean = (ctx as? app.tether.TetherApp)?.prefs?.getBoolean(Adb.PREF_LEGACY, false) ?: false
+    private fun legacy(): Boolean {
+        val prefs = (ctx as? app.tether.TetherApp)?.prefs
+        if (prefs?.getBoolean(Adb.PREF_LEGACY, false) == true) return true
+        val port = prefs?.getInt(Adb.PREF_LEGACY_PORT, app.tether.adb.ConnectOrder.DEFAULT_LEGACY_PORT)
+            ?: app.tether.adb.ConnectOrder.DEFAULT_LEGACY_PORT
+        return !Adb.onWifi(ctx) && Adb.tcpLoopbackReachable(port)
+    }
 
     /** The helper is not running and cannot start now (no Wi-Fi): status `helper.why`. */
     fun cannotStart(): String? = whyStopped()

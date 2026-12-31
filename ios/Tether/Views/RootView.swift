@@ -170,6 +170,11 @@ struct StatusStrip: View {
         HStack(spacing: 10) {
             Circle().fill(dotColor).frame(width: 8, height: 8)
             Text(stateText).font(.caption.weight(.semibold))
+            if case .connected(let t) = model.linkState, t == "wifi" {
+                Image(systemName: "wifi")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.teal)
+            }
             Spacer(minLength: 4)
             if let s = model.status, model.linkState.isConnected || AppModel.demoMode {
                 ForEach(s.sims) { sim in SimStatus(sim: sim, showName: s.sims.count > 1) }

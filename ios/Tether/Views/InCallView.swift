@@ -79,6 +79,14 @@ struct InCallView: View {
                 .accessibilityLabel(Text("Hide call screen"))
                 .accessibilityIdentifier("incall.hide")
                 Spacer()
+                if case .connected(let t) = model.linkState {
+                    Label(t == "wifi" ? "HD Wi-Fi" : "BLE", systemImage: t == "wifi" ? "wifi" : "dot.radiowaves.left.and.right")
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(.white.opacity(0.12), in: Capsule())
+                        .opacity(0.85)
+                }
                 if let sim = model.simName(call.sub) {
                     Label(sim, systemImage: "simcard").font(.footnote.weight(.medium)).opacity(0.7)
                 }

@@ -29,6 +29,7 @@ import org.json.JSONObject
 class LinkService : Service() {
     private lateinit var app: TetherApp
     private var ble: BlePeripheral? = null
+    private var wifi: WifiPeripheral? = null
     private val uiListener: () -> Unit = { updateNotification() }
 
     override fun onCreate() {
@@ -41,6 +42,7 @@ class LinkService : Service() {
         app.hub.addListener(uiListener)
         ble = BlePeripheral(this) { t -> app.hub.onTransport(t) }
         startBle()
+        wifi = WifiPeripheral(this) { t -> app.hub.onTransport(t) }.also { it.start() }
         registerReceiver(btReceiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
         LinkLog.init(this)
         LinkLog.add("service started")
@@ -98,12 +100,14 @@ class LinkService : Service() {
         runCatching { unregisterReceiver(aclReceiver) }
         LinkLog.add("service stopped")
         ble?.stop()
+        wifi?.stop()
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     val peripheral get() = ble
+    val wifiPeripheral get() = wifi
 
     private val btReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {

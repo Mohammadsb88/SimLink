@@ -1,78 +1,128 @@
 package app.tether.ui
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.Context
 import android.content.Intent
-import android.graphics.drawable.GradientDrawable
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.telecom.CallAudioState
 import android.text.format.DateUtils
-import android.view.Gravity
-import android.view.View
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BluetoothAudio
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CallEnd
+import androidx.compose.material.icons.rounded.Dialpad
+import androidx.compose.material.icons.rounded.HeadsetMic
+import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PhoneInTalk
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SimCard
+import androidx.compose.material.icons.rounded.SwapCalls
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.tether.R
 import app.tether.TetherApp
 import app.tether.core.CallInfo
 import app.tether.telecom.CallRegistry
 import app.tether.telecom.CallScreen
+import app.tether.ui.compose.SimLinkTheme
+import app.tether.ui.compose.UiTone
+import app.tether.ui.compose.toneColor
 
 /**
- * The Android phone's own call screen. A call on the phone itself (answered or dialed here, or with no client linked)
- * gets what a phone app owes: mute, keypad (DTMF), hold / swap, the audio route (earpiece, speaker, Bluetooth), call
- * waiting, the SIM choice and the screen going dark at the ear. A call bridged to a client keeps Speaker and End.
+ * In-call screen in Jetpack Compose: gradient backdrop, contact portrait/monogram,
+ * live timer, call-waiting actions, bridged-to-iPhone mode, and DTMF keypad.
  */
-class CallActivity : Activity() {
+class CallActivity : ComponentActivity() {
     private val main = Handler(Looper.getMainLooper())
-    private lateinit var portrait: android.widget.ImageView
     private val simLabels by lazy {
         runCatching { (application as TetherApp).sims.sims().associate { it.optInt("sub") to it.optString("name") } }.getOrDefault(emptyMap())
     }
-    private lateinit var title: TextView
-    private lateinit var state: TextView
-    private lateinit var second: TextView
-    private lateinit var digits: TextView
-    private lateinit var buttons: LinearLayout
     private var lookedUp: String? = null
-    private var lookedUpName: String? = null
-    /** What the buttons were built for; they are rebuilt only when it changes (the keypad must keep its taps). */
-    private var shape = ""
+    private var lookedUpName by mutableStateOf<String?>(null)
+    private var portraitBitmap by mutableStateOf<Bitmap?>(null)
     private var shownCid: String? = null
-    private var keypad = false
+    private var digits by mutableStateOf("")
+    private var keypad by mutableStateOf(false)
     private var proximity: PowerManager.WakeLock? = null
     private var started = false
+    private var uiTick by mutableIntStateOf(0)
     private val tick = Runnable { refresh() }
+
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(Language.wrap(newBase))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The manifest's showWhenLocked / turnScreenOn exist from Android 8.1; on 8.0 the window flags do the same.
         @Suppress("DEPRECATION")
-        if (android.os.Build.VERSION.SDK_INT < 27) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-            android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setBackgroundColor(getColor(R.color.background))
-            setPadding(dp(16), dp(24), dp(16), dp(24))
+        if (android.os.Build.VERSION.SDK_INT < 27) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         }
-        title = TextView(this).apply { textSize = 30f; setTextColor(getColor(R.color.text)); gravity = Gravity.CENTER }
-        state = TextView(this).apply { textSize = 16f; setTextColor(getColor(R.color.muted)); gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(8)) }
-        second = TextView(this).apply { textSize = 14f; setTextColor(getColor(R.color.muted)); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8)) }
-        digits = TextView(this).apply {
-            textSize = 22f; setTextColor(getColor(R.color.text)); gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_LTR
-        }
-        buttons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(0, dp(24), 0, 0) }
-        portrait = android.widget.ImageView(this).apply {
-            visibility = View.GONE
-            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(getColor(R.color.surface)) }
-            clipToOutline = true
-        }
-        root.addView(portrait, LinearLayout.LayoutParams(dp(88), dp(88)).apply { bottomMargin = dp(14) })
-        root.addView(title); root.addView(state); root.addView(second); root.addView(digits); root.addView(buttons)
-        setContentView(android.widget.ScrollView(this).apply { isFillViewport = true; addView(root) })
         handle(intent)
+        setContent {
+            SimLinkTheme {
+                val _t = uiTick
+                CallScreenView()
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -88,12 +138,17 @@ class CallActivity : Activity() {
             "decline" -> cid?.let(CallRegistry::reject)
             "end" -> cid?.let(CallRegistry::end)
         }
-        if (i.getBooleanExtra("keypad", false)) { keypad = true; shape = "" }
+        if (i.getBooleanExtra("keypad", false)) {
+            keypad = true
+        }
     }
 
-    // The screen keeps itself current from start to stop, not resume to pause: the proximity sensor's dark screen must
-    // not end what turns it dark (Android's own in-call screen releases it in onStop too).
-    override fun onStart() { super.onStart(); started = true; refresh() }
+    override fun onStart() {
+        super.onStart()
+        started = true
+        refresh()
+    }
+
     override fun onStop() {
         started = false
         main.removeCallbacks(tick)
@@ -108,42 +163,48 @@ class CallActivity : Activity() {
         if (!started) return
         val calls = CallRegistry.list()
         val call = CallScreen.main(calls)
-        if (call == null) { proximity(false); finish(); return }
-        // Opened by the call pop-up and the call is now with a client: the owner chose not to see the phone's screen.
-        if (intent?.getBooleanExtra("auto", false) == true && hub()?.showsCallScreen() == false) { finish(); return }
-        val other = CallScreen.other(calls, call)
+        if (call == null) {
+            proximity(false)
+            finish()
+            return
+        }
+        if (intent?.getBooleanExtra("auto", false) == true && hub()?.showsCallScreen() == false) {
+            finish()
+            return
+        }
         val onPhone = hub()?.callOnPhone() ?: true
         val audio = CallRegistry.audioNow()
-        if (call.cid != shownCid) { shownCid = call.cid; digits.text = ""; if (call.state == "ringing") keypad = false }
+        if (call.cid != shownCid) {
+            shownCid = call.cid
+            digits = ""
+            if (call.state == "ringing") keypad = false
+        }
         if (lookedUp != call.num) {
             lookedUp = call.num
             lookedUpName = null
-            portrait.setImageDrawable(null)
-            if (call.num.isNotBlank()) Thread {
-                val repo = (application as TetherApp).contacts
-                val name = repo.nameFor(call.num)
-                val image = repo.callerPhoto(call.num)
-                main.post {
-                    if (!isDestroyed && lookedUp == call.num) {
-                        lookedUpName = name
-                        portrait.setImageBitmap(image)
+            portraitBitmap = null
+            if (call.num.isNotBlank()) {
+                Thread {
+                    val repo = (application as TetherApp).contacts
+                    val name = repo.nameFor(call.num)
+                    val image = repo.callerPhoto(call.num)
+                    main.post {
+                        if (!isDestroyed && lookedUp == call.num) {
+                            lookedUpName = name
+                            portraitBitmap = image
+                        }
                     }
-                }
-            }.start()
+                }.start()
+            }
         }
-        portrait.visibility = if (!keypad && portrait.drawable != null) View.VISIBLE else View.GONE
-        title.text = nameOf(call, if (lookedUp == call.num) lookedUpName else null)
-        state.text = stateLine(call, onPhone)
-        second.text = other?.let { getString(R.string.call_second, nameOf(it, null), getString(stateText(it.state))) } ?: ""
-        second.visibility = if (other == null) View.GONE else View.VISIBLE
-        digits.visibility = if (keypad && digits.text.isNotEmpty()) View.VISIBLE else View.GONE
-        val needsSim = CallRegistry.needsAccount(call.cid)
-        val now = listOf(call.cid, call.state, call.hold, other?.cid, other?.state, other?.hold, onPhone, keypad, needsSim,
-            if (call.state == "ringing") CallRegistry.replies(call.cid) else null,
-            audio?.route, audio?.mask, audio?.muted).joinToString("|")
-        if (now != shape) { shape = now; build(call, other, onPhone, needsSim, audio) }
         proximity(CallScreen.proximity(onPhone, call.state, audio?.route) && !keypad)
+        uiTick++
         main.postDelayed(tick, 500)
+    }
+
+    private fun soon() {
+        main.removeCallbacks(tick)
+        main.postDelayed(tick, 200)
     }
 
     private fun nameOf(c: CallInfo, looked: String?) =
@@ -157,151 +218,417 @@ class CallActivity : Activity() {
         else -> R.string.call_active
     }
 
-    /** "On call · 1:23", and for a bridged call where its audio is ("on iPhone"). */
     private fun stateLine(c: CallInfo, onPhone: Boolean): String {
         var s = getString(if (c.alerting == true && c.state == "dialing") R.string.network_ringing else stateText(c.state))
         c.sub?.let { simLabels[it] }?.takeIf { it.isNotBlank() }?.let { s += " · $it" }
         val since = c.since
-        if (c.state == "active" && since != null && since > 0)
+        if (c.state == "active" && since != null && since > 0) {
             s += " · " + DateUtils.formatElapsedTime(((System.currentTimeMillis() - since) / 1000).coerceAtLeast(0))
+        }
         if (!onPhone && c.state != "ringing") hub()?.callClientName()?.let { s += " · " + getString(R.string.call_on_client, it) }
         return s
     }
 
-    private fun build(call: CallInfo, other: CallInfo?, onPhone: Boolean, needsSim: Boolean, audio: CallRegistry.AudioNow?) {
-        buttons.removeAllViews()
-        val cid = call.cid
-        when {
-            needsSim -> {
-                buttons.addView(label(getString(R.string.call_choose_sim)))
-                val sims = runCatching { (application as TetherApp).sims.sims() }.getOrDefault(emptyList())
-                buttons.addView(row(sims.map { s ->
-                    round(s.optString("name"), R.color.ok, 84) { CallRegistry.selectAccount(cid, s.optInt("sub")) }
-                }))
-                buttons.addView(row(listOf(round(getString(R.string.end_call), R.color.bad) { CallRegistry.end(cid) })))
-            }
-            call.state == "ringing" -> {
-                val answers = CallScreen.answers(call, other)
-                val size = if (answers.size > 1) 84 else 96
-                val row = mutableListOf(round(getString(R.string.decline), R.color.bad, size) { CallRegistry.reject(cid) })
-                for (a in answers) row += when (a) {
-                    CallScreen.Answer.ANSWER -> round(getString(R.string.answer), R.color.ok, size) { CallRegistry.answer(cid) }
-                    CallScreen.Answer.HOLD_AND_ANSWER -> round(getString(R.string.call_hold_answer), R.color.ok, size) { CallRegistry.answer(cid) }
-                    CallScreen.Answer.END_AND_ANSWER -> round(getString(R.string.call_end_answer), R.color.warn, size) { CallRegistry.endActiveAndAnswer(cid) }
-                }
-                buttons.addView(row(row))
-                if (answers == listOf(CallScreen.Answer.ANSWER)) {
-                    buttons.addView(answerSwipe { if (CallRegistry.list().any { it.cid == cid && it.state == "ringing" }) CallRegistry.answer(cid) })
-                }
-                val replies = CallRegistry.replies(cid)
-                if (replies.isNotEmpty()) buttons.addView(Button(this).apply {
-                    setText(R.string.decline_text)
-                    setOnClickListener {
-                        android.app.AlertDialog.Builder(this@CallActivity).setTitle(R.string.decline_text)
-                            .setItems(replies.toTypedArray()) { _, i -> CallRegistry.declineWithText(cid, replies[i]) }
-                            .setNegativeButton(android.R.string.cancel, null).show()
+    @Composable
+    private fun CallScreenView() {
+        if (uiTick < 0) return
+        val calls = CallRegistry.list()
+        val call = CallScreen.main(calls)
+        val other = call?.let { CallScreen.other(calls, it) }
+        val onPhone = hub()?.callOnPhone() ?: true
+        val audio = CallRegistry.audioNow()
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            colorResource(R.color.accent_dim).copy(alpha = 0.45f),
+                            colorResource(R.color.background),
+                            colorResource(R.color.background),
+                        ),
+                    ),
+                )
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+        ) {
+            if (call != null) {
+                val displayName = nameOf(call, if (lookedUp == call.num) lookedUpName else null)
+                val needsSim = CallRegistry.needsAccount(call.cid)
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp, vertical = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    // Caller Header
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Spacer(Modifier.height(16.dp))
+                        AnimatedVisibility(visible = !keypad, enter = fadeIn(), exit = fadeOut()) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                val bmp = portraitBitmap
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(96.dp)
+                                            .clip(CircleShape)
+                                            .border(2.dp, colorResource(R.color.accent).copy(alpha = 0.5f), CircleShape),
+                                    )
+                                    Spacer(Modifier.height(16.dp))
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(84.dp)
+                                            .clip(CircleShape)
+                                            .background(colorResource(R.color.surface_elevated))
+                                            .border(1.5.dp, colorResource(R.color.accent).copy(alpha = 0.4f), CircleShape),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        val initial = displayName.firstOrNull { it.isLetter() }?.uppercaseChar()?.toString()
+                                        if (initial != null) {
+                                            Text(initial, style = MaterialTheme.typography.headlineMedium, color = colorResource(R.color.accent))
+                                        } else {
+                                            Icon(Icons.Rounded.PhoneInTalk, contentDescription = null, tint = colorResource(R.color.accent), modifier = Modifier.size(34.dp))
+                                        }
+                                    }
+                                    Spacer(Modifier.height(16.dp))
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = displayName,
+                            style = MaterialTheme.typography.headlineMedium.copy(fontSize = 28.sp),
+                            color = colorResource(R.color.text),
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = stateLine(call, onPhone),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colorResource(R.color.muted),
+                            textAlign = TextAlign.Center,
+                        )
+                        if (other != null) {
+                            Spacer(Modifier.height(8.dp))
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = colorResource(R.color.surface),
+                                border = BorderStroke(1.dp, colorResource(R.color.surface_border)),
+                            ) {
+                                Text(
+                                    text = getString(R.string.call_second, nameOf(other, null), getString(stateText(other.state))),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colorResource(R.color.muted),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                        if (keypad && digits.isNotEmpty()) {
+                            Spacer(Modifier.height(12.dp))
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(
+                                    text = digits,
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = colorResource(R.color.accent),
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
                     }
-                })
-            }
-            !onPhone -> {
-                // Bridged to a client: as before 1.3.1, Speaker and End only (the client has mute, keypad and hold).
-                val speaker = audio?.route == CallAudioState.ROUTE_SPEAKER
-                buttons.addView(row(listOf(
-                    round(getString(R.string.speaker), if (speaker) R.color.accent else R.color.muted) { CallRegistry.speaker(!speaker) },
-                    round(getString(R.string.end_call), R.color.bad) { CallRegistry.end(cid) })))
-            }
-            keypad -> {
-                for (line in listOf("123", "456", "789", "*0#")) buttons.addView(row(line.map { d ->
-                    key(d.toString()) {
-                        if (CallRegistry.dtmf(cid, d)) { digits.append(d.toString()); digits.visibility = View.VISIBLE }
+
+                    Spacer(Modifier.height(20.dp))
+
+                    // Call Controls
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        val cid = call.cid
+                        when {
+                            needsSim -> {
+                                Text(
+                                    text = getString(R.string.call_choose_sim),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colorResource(R.color.text),
+                                )
+                                val sims = runCatching { (application as TetherApp).sims.sims() }.getOrDefault(emptyList())
+                                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                                    sims.forEach { s ->
+                                        RoundAction(
+                                            label = s.optString("name"),
+                                            icon = Icons.Rounded.SimCard,
+                                            tone = UiTone.OK,
+                                            size = 84.dp,
+                                        ) {
+                                            CallRegistry.selectAccount(cid, s.optInt("sub"))
+                                            soon()
+                                        }
+                                    }
+                                }
+                                RoundAction(label = getString(R.string.end_call), icon = Icons.Rounded.CallEnd, tone = UiTone.BAD, size = 84.dp) {
+                                    CallRegistry.end(cid)
+                                    soon()
+                                }
+                            }
+
+                            call.state == "ringing" -> {
+                                val answers = CallScreen.answers(call, other)
+                                val sz = if (answers.size > 1) 80.dp else 90.dp
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    RoundAction(label = getString(R.string.decline), icon = Icons.Rounded.CallEnd, tone = UiTone.BAD, size = sz) {
+                                        CallRegistry.reject(cid)
+                                        soon()
+                                    }
+                                    answers.forEach { a ->
+                                        val (label, tone) = when (a) {
+                                            CallScreen.Answer.ANSWER -> getString(R.string.answer) to UiTone.OK
+                                            CallScreen.Answer.HOLD_AND_ANSWER -> getString(R.string.call_hold_answer) to UiTone.OK
+                                            CallScreen.Answer.END_AND_ANSWER -> getString(R.string.call_end_answer) to UiTone.WARN
+                                        }
+                                        RoundAction(label = label, icon = Icons.Rounded.Call, tone = tone, size = sz) {
+                                            if (a == CallScreen.Answer.END_AND_ANSWER) CallRegistry.endActiveAndAnswer(cid)
+                                            else CallRegistry.answer(cid)
+                                            soon()
+                                        }
+                                    }
+                                }
+                                val replies = CallRegistry.replies(cid)
+                                if (replies.isNotEmpty()) {
+                                    TextButton(
+                                        onClick = {
+                                            AlertDialog.Builder(this@CallActivity)
+                                                .setTitle(R.string.decline_text)
+                                                .setItems(replies.toTypedArray()) { _, i -> CallRegistry.declineWithText(cid, replies[i]) }
+                                                .setNegativeButton(android.R.string.cancel, null)
+                                                .show()
+                                        },
+                                    ) {
+                                        Text(getString(R.string.decline_text), color = colorResource(R.color.accent))
+                                    }
+                                }
+                            }
+
+                            !onPhone -> {
+                                val speaker = audio?.route == CallAudioState.ROUTE_SPEAKER
+                                Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                                    ToggleAction(
+                                        label = getString(R.string.speaker),
+                                        icon = Icons.Rounded.VolumeUp,
+                                        active = speaker,
+                                    ) {
+                                        CallRegistry.speaker(!speaker)
+                                        soon()
+                                    }
+                                    RoundAction(label = getString(R.string.end_call), icon = Icons.Rounded.CallEnd, tone = UiTone.BAD, size = 78.dp) {
+                                        CallRegistry.end(cid)
+                                        soon()
+                                    }
+                                }
+                            }
+
+                            keypad -> {
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        listOf("123", "456", "789", "*0#").forEach { line ->
+                                            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                                                line.forEach { d ->
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(68.dp)
+                                                            .clip(CircleShape)
+                                                            .background(colorResource(R.color.surface))
+                                                            .border(1.dp, colorResource(R.color.surface_border), CircleShape)
+                                                            .clickable {
+                                                                if (CallRegistry.dtmf(cid, d)) digits += d
+                                                            },
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        Text(
+                                                            text = d.toString(),
+                                                            style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp),
+                                                            color = colorResource(R.color.text),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    ToggleAction(label = getString(R.string.call_keypad_hide), icon = Icons.Rounded.Dialpad, active = false) {
+                                        keypad = false
+                                        digits = ""
+                                    }
+                                    RoundAction(label = getString(R.string.end_call), icon = Icons.Rounded.CallEnd, tone = UiTone.BAD, size = 72.dp) {
+                                        CallRegistry.end(cid)
+                                        soon()
+                                    }
+                                }
+                            }
+
+                            else -> {
+                                val muted = audio?.muted == true
+                                val mask = audio?.mask ?: 0
+                                val route = audio?.route ?: CallScreen.PHONE
+                                val (routeLabel, routeIcon, routeOn) = if (CallScreen.cycles(mask)) {
+                                    val lbl = when (route) {
+                                        CallAudioState.ROUTE_SPEAKER -> getString(R.string.speaker)
+                                        CallAudioState.ROUTE_BLUETOOTH -> getString(R.string.call_route_bluetooth)
+                                        CallAudioState.ROUTE_WIRED_HEADSET -> getString(R.string.call_route_headset)
+                                        else -> getString(R.string.call_route_phone)
+                                    }
+                                    val ic = when (route) {
+                                        CallAudioState.ROUTE_BLUETOOTH -> Icons.Rounded.BluetoothAudio
+                                        CallAudioState.ROUTE_WIRED_HEADSET -> Icons.Rounded.HeadsetMic
+                                        else -> Icons.Rounded.VolumeUp
+                                    }
+                                    Triple(lbl, ic, route != CallAudioState.ROUTE_EARPIECE)
+                                } else {
+                                    Triple(getString(R.string.speaker), Icons.Rounded.VolumeUp, route == CallAudioState.ROUTE_SPEAKER)
+                                }
+
+                                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                                    ToggleAction(label = getString(R.string.call_mute), icon = Icons.Rounded.MicOff, active = muted) {
+                                        CallRegistry.mute(!muted)
+                                        soon()
+                                    }
+                                    ToggleAction(
+                                        label = getString(R.string.call_keypad),
+                                        icon = Icons.Rounded.Dialpad,
+                                        active = false,
+                                        enabled = call.state == "active",
+                                    ) { keypad = true }
+                                    ToggleAction(label = routeLabel, icon = routeIcon, active = routeOn) {
+                                        if (CallScreen.cycles(mask)) CallRegistry.route(CallScreen.nextRoute(route, mask))
+                                        else CallRegistry.speaker(!routeOn)
+                                        soon()
+                                    }
+                                }
+
+                                val hasHold = CallScreen.canHold(call, other)
+                                val hasSwap = CallScreen.canSwap(call, other)
+                                if (hasHold || hasSwap) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                                        if (hasHold) {
+                                            val held = call.state == "holding"
+                                            ToggleAction(
+                                                label = getString(if (held) R.string.call_resume else R.string.call_hold),
+                                                icon = if (held) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                                                active = held,
+                                            ) {
+                                                CallRegistry.hold(cid, !held)
+                                                soon()
+                                            }
+                                        }
+                                        if (hasSwap && other != null) {
+                                            ToggleAction(label = getString(R.string.call_swap), icon = Icons.Rounded.SwapCalls, active = false) {
+                                                CallRegistry.hold(other.cid, false)
+                                                soon()
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Spacer(Modifier.height(6.dp))
+                                RoundAction(label = getString(R.string.end_call), icon = Icons.Rounded.CallEnd, tone = UiTone.BAD, size = 80.dp) {
+                                    CallRegistry.end(cid)
+                                    soon()
+                                }
+                            }
+                        }
                     }
-                }, gap = 10))
-                buttons.addView(row(listOf(
-                    toggle(getString(R.string.call_keypad_hide), false) { keypad = false; digits.text = "" },
-                    round(getString(R.string.end_call), R.color.bad, 72) { CallRegistry.end(cid) })))
-            }
-            else -> {
-                val muted = audio?.muted == true
-                val mask = audio?.mask ?: 0
-                val route = audio?.route ?: CallScreen.PHONE
-                val routeButton = if (CallScreen.cycles(mask)) {
-                    toggle(getString(when (route) {
-                        CallAudioState.ROUTE_SPEAKER -> R.string.speaker
-                        CallAudioState.ROUTE_BLUETOOTH -> R.string.call_route_bluetooth
-                        CallAudioState.ROUTE_WIRED_HEADSET -> R.string.call_route_headset
-                        else -> R.string.call_route_phone
-                    }), route != CallAudioState.ROUTE_EARPIECE) { CallRegistry.route(CallScreen.nextRoute(route, mask)) }
-                } else {
-                    val speaker = route == CallAudioState.ROUTE_SPEAKER
-                    toggle(getString(R.string.speaker), speaker) { CallRegistry.speaker(!speaker) }
+
+                    Spacer(Modifier.height(12.dp))
                 }
-                buttons.addView(row(listOf(
-                    toggle(getString(R.string.call_mute), muted) { CallRegistry.mute(!muted) },
-                    toggle(getString(R.string.call_keypad), false, enabled = call.state == "active") { keypad = true },
-                    routeButton)))
-                val more = mutableListOf<View>()
-                if (CallScreen.canHold(call, other)) {
-                    val held = call.state == "holding"
-                    more += toggle(getString(if (held) R.string.call_resume else R.string.call_hold), held) { CallRegistry.hold(cid, !held) }
-                }
-                if (CallScreen.canSwap(call, other)) more += toggle(getString(R.string.call_swap), false) { CallRegistry.hold(other!!.cid, false) }
-                if (more.isNotEmpty()) buttons.addView(row(more))
-                buttons.addView(row(listOf(round(getString(R.string.end_call), R.color.bad) { CallRegistry.end(cid) })))
             }
         }
     }
 
-    /** The screen goes dark at the ear ([CallScreen.proximity]); it comes back once the phone leaves the ear. */
+    @Composable
+    private fun RoundAction(
+        label: String,
+        icon: ImageVector,
+        tone: UiTone,
+        size: Dp = 84.dp,
+        onClick: () -> Unit,
+    ) {
+        val c = toneColor(tone)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                modifier = Modifier
+                    .size(size)
+                    .clip(CircleShape)
+                    .background(c)
+                    .clickable(onClick = onClick),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = label, tint = colorResource(R.color.text), modifier = Modifier.size(30.dp))
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = colorResource(R.color.text),
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+
+    @Composable
+    private fun ToggleAction(
+        label: String,
+        icon: ImageVector,
+        active: Boolean,
+        enabled: Boolean = true,
+        onClick: () -> Unit,
+    ) {
+        val bg = if (active) colorResource(R.color.accent) else colorResource(R.color.surface)
+        val fg = if (active) colorResource(R.color.background) else if (enabled) colorResource(R.color.text) else colorResource(R.color.muted)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(CircleShape)
+                    .background(bg)
+                    .border(1.dp, if (active) colorResource(R.color.accent) else colorResource(R.color.surface_border), CircleShape)
+                    .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(26.dp))
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (enabled) colorResource(R.color.text) else colorResource(R.color.muted),
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+
     private fun proximity(on: Boolean) {
         val pm = getSystemService(PowerManager::class.java) ?: return
         if (on) {
-            if (proximity == null && pm.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK))
+            if (proximity == null && pm.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) {
                 proximity = pm.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "Tether:call-proximity").apply { setReferenceCounted(false) }
-            // A long call renews it (refresh runs every 500 ms); the timeout only bounds a lock nothing released.
+            }
             proximity?.takeIf { !it.isHeld }?.acquire(3 * 60 * 60 * 1000L)
-        } else proximity?.takeIf { it.isHeld }?.release(PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY)
-    }
-
-    /** Right after a tap: Telecom's answer takes a moment. */
-    private fun soon() { main.removeCallbacks(tick); main.postDelayed(tick, 200) }
-
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-    private fun label(t: String) = TextView(this).apply {
-        text = t; textSize = 15f; setTextColor(getColor(R.color.text)); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(12))
-    }
-
-    private fun row(views: List<View>, gap: Int = 12) = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-        setPadding(0, dp(gap / 2), 0, dp(gap / 2))
-        for (v in views) addView(v)
-    }
-
-    /** A main action: a coloured circle (Answer, Decline, End). */
-    private fun round(t: String, colorId: Int, size: Int = 96, onClick: () -> Unit) = Button(this).apply {
-        text = t; isAllCaps = false; textSize = if (size < 90) 13f else 15f; setTextColor(getColor(R.color.text))
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(getColor(colorId)) }
-        layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)).apply { marginStart = dp(10); marginEnd = dp(10) }
-        setPadding(dp(6), 0, dp(6), 0)
-        setOnClickListener { onClick(); shape = ""; soon() }
-    }
-
-    /** A call control: a dark grey circle, teal while it is on (Mute, Speaker, Hold). */
-    private fun toggle(t: String, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) = Button(this).apply {
-        text = t; isAllCaps = false; textSize = 13f; isEnabled = enabled
-        setTextColor(getColor(if (on) R.color.background else if (enabled) R.color.text else R.color.muted))
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(getColor(if (on) R.color.accent else R.color.surface)) }
-        layoutParams = LinearLayout.LayoutParams(dp(76), dp(76)).apply { marginStart = dp(10); marginEnd = dp(10) }
-        setPadding(dp(4), 0, dp(4), 0)
-        setOnClickListener { onClick(); shape = ""; soon() }
-    }
-
-    /** A keypad key: plays the tone; the buttons stay as they are. */
-    private fun key(t: String, onClick: () -> Unit) = Button(this).apply {
-        text = t; isAllCaps = false; textSize = 24f; setTextColor(getColor(R.color.text))
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(getColor(R.color.surface)) }
-        layoutParams = LinearLayout.LayoutParams(dp(68), dp(68)).apply { marginStart = dp(12); marginEnd = dp(12) }
-        setOnClickListener { onClick() }
+        } else {
+            proximity?.takeIf { it.isHeld }?.release(PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY)
+        }
     }
 }
 

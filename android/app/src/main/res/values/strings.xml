@@ -368,4 +368,10 @@
     <string name="dialer_search_calls">Search name or number</string>
     <string name="dialer_no_calls">No matching calls</string>
     <string name="adb_revoked">Android no longer accepts this pairing. Pair again so call audio can restart without a computer.</string>
+    <string name="ui_hotspot_link">Hotspot Wi-Fi link</string>
+    <string name="ui_hotspot_ready">Listening on %1$s</string>
+    <string name="ui_hotspot_waiting">Turn on Hotspot or Wi-Fi for instant HD audio</string>
+    <string name="ui_tcp_auto_ready">Hotspot ADB active on 127.0.0.1:%1$d</string>
+    <string name="ui_transport_wifi">Wi-Fi Hotspot</string>
+    <string name="ui_transport_ble">Bluetooth</string>
 </resources>

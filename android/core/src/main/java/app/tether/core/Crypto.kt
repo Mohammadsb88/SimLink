@@ -319,16 +319,43 @@ class CentralHandshake(
 
 /**
  * Pairing code `tether1:<S_P>.<token>.<name>`; the QR code holds its link form `tether://pair?c=<S_P>.<token>.<name>`
- * (since 1.2: the iPhone's Camera app offers to open it in the app). [parse] accepts both.
+ * (since 1.2: the iPhone's Camera app offers to open it in the app), optionally with `&w=<host:port>` for direct
+ * Wi-Fi / hotspot pairing. [parse] accepts both.
  */
-data class PairingCode(val peripheralKey: ByteArray, val token: ByteArray, val deviceName: String) {
+data class PairingCode(
+    val peripheralKey: ByteArray,
+    val token: ByteArray,
+    val deviceName: String,
+    val wifiHint: String? = null,
+) {
     private fun body() = Bytes.b64url(peripheralKey) + "." + Bytes.b64url(token) + "." +
         Bytes.b64url(deviceName.toByteArray(Charsets.UTF_8))
 
     fun encode() = PREFIX + body()
 
     /** The link form, for the QR code. */
-    fun link() = LINK_PREFIX + body()
+    fun link(): String {
+        val base = LINK_PREFIX + body()
+        val hint = wifiHint?.trim()?.takeIf { it.isNotEmpty() } ?: return base
+        return "$base&w=${java.net.URLEncoder.encode(hint, "UTF-8")}"
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is PairingCode) return false
+        return peripheralKey.contentEquals(other.peripheralKey) &&
+            token.contentEquals(other.token) &&
+            deviceName == other.deviceName &&
+            wifiHint == other.wifiHint
+    }
+
+    override fun hashCode(): Int {
+        var r = peripheralKey.contentHashCode()
+        r = 31 * r + token.contentHashCode()
+        r = 31 * r + deviceName.hashCode()
+        r = 31 * r + (wifiHint?.hashCode() ?: 0)
+        return r
+    }
 
     companion object {
         const val PREFIX = "tether1:"
@@ -343,8 +370,16 @@ data class PairingCode(val peripheralKey: ByteArray, val token: ByteArray, val d
             val t = s.trim()
             if (isPairLink(t)) {
                 val q = t.substringAfter('?')
-                val c = q.split('&').map { it.split('=', limit = 2) }.firstOrNull { it.size == 2 && it[0] == "c" } ?: return null
-                return parseBody(try { java.net.URLDecoder.decode(c[1], "UTF-8") } catch (e: IllegalArgumentException) { return null })
+                val params = q.split('&').mapNotNull {
+                    val p = it.split('=', limit = 2)
+                    if (p.size == 2) p[0] to p[1] else null
+                }.toMap()
+                val c = params["c"] ?: return null
+                val code = parseBody(try { java.net.URLDecoder.decode(c, "UTF-8") } catch (e: IllegalArgumentException) { return null })
+                    ?: return null
+                val w = params["w"]?.let { try { java.net.URLDecoder.decode(it, "UTF-8") } catch (_: IllegalArgumentException) { null } }
+                    ?.trim()?.takeIf { it.isNotEmpty() }
+                return if (w == null) code else code.copy(wifiHint = w)
             }
             if (!t.startsWith(PREFIX)) return null
             return parseBody(t.removePrefix(PREFIX))

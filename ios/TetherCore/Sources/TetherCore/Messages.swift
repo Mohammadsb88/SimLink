@@ -273,6 +273,8 @@ public struct StatusBody: Codable, Equatable, Sendable {
     public var caps: [String]?
     /// Their status fields, by extension id (only those this client agreed, §7.5).
     public var ext: [String: JSONValue]?
+    /// Local Wi-Fi / hotspot endpoints (`host:port`) advertised by the Android phone for low-latency Wi-Fi links.
+    public var wifiEndpoints: [String]?
     public struct PhoneTools: Codable, Equatable, Sendable {
         public var ussd: Bool?; public var find: Bool?; public var ringer: Bool?
         /// The Android phone keeps scheduled texts (`sms.schedule`; builds with scheduled texts).
@@ -285,8 +287,9 @@ public struct StatusBody: Codable, Equatable, Sendable {
     public init(device: String, battery: Int, charging: Bool, sims: [SimInfo], defaultSub: Int?, dialer: Bool,
                 helper: HelperInfo, wifi: Bool, adbWifi: Bool, clients: [ClientInfo]? = nil,
                 tools: PhoneTools? = nil, ringer: String? = nil, dnd: Bool? = nil,
-                caps: [String]? = nil, ext: [String: JSONValue]? = nil) {
+                caps: [String]? = nil, ext: [String: JSONValue]? = nil, wifiEndpoints: [String]? = nil) {
         self.tools = tools; self.ringer = ringer; self.dnd = dnd; self.caps = caps; self.ext = ext
+        self.wifiEndpoints = wifiEndpoints
         self.device = device; self.battery = battery; self.charging = charging; self.sims = sims
         self.defaultSub = defaultSub; self.dialer = dialer; self.helper = helper; self.wifi = wifi; self.adbWifi = adbWifi
         self.clients = clients

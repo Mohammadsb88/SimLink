@@ -366,4 +366,7 @@
 "Refresh Cellular in your installation app before the signature expires tomorrow." = "İmza yarın sona ermeden önce Cellular uygulamasını yüklediğiniz araçtan yenileyin.";
 "Muted messages" = "Sessize alınan mesajlar";
 "Blocked messages" = "Engellenen mesajlar";
+"Hotspot HD Audio" = "Hotspot HD Ses";
+"Bluetooth LE" = "Bluetooth LE";
+"HD Wi-Fi" = "HD Wi-Fi";
 "Mark as unread" = "Okunmadı olarak işaretle";

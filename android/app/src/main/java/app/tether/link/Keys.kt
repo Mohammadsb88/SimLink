@@ -129,11 +129,12 @@ class Keys(private val ctx: Context) {
         val token = ByteArray(16).also { SecureRandom().nextBytes(it) }
         pairingToken = token
         pairingExpiry = System.currentTimeMillis() + PAIRING_TTL_MS
-        return PairingCode(staticPublic, token, deviceName())
+        return PairingCode(staticPublic, token, deviceName(), LinkService.running?.wifiPeripheral?.primaryEndpoint())
     }
 
     /** The open pairing code again (same token), e.g. to show it in another form; null once it expired. */
-    fun openPairingCurrent(): PairingCode? = currentToken()?.let { PairingCode(staticPublic, it, deviceName()) }
+    fun openPairingCurrent(): PairingCode? =
+        currentToken()?.let { PairingCode(staticPublic, it, deviceName(), LinkService.running?.wifiPeripheral?.primaryEndpoint()) }
 
     fun currentToken(): ByteArray? =
         pairingToken?.takeIf { System.currentTimeMillis() < pairingExpiry }

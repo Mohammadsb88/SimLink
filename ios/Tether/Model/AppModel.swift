@@ -836,8 +836,10 @@ final class AppModel {
             switch h.t {
             case MsgType.status:
                 // Kept in memory; saved with the next real change (a full snapshot write per status was wasted).
-                data.lastStatus = try Control.body(StatusBody.self, from: payload)
+                let st = try Control.body(StatusBody.self, from: payload)
+                data.lastStatus = st
                 hasLiveStatus = true
+                if let eps = st.wifiEndpoints, !eps.isEmpty { link.updateWifiHints(eps) }
                 if !Self.runningTests && !Self.demoMode, let s = liveStatus { Notifications.shared.updateBattery(s) }
                 extensions.peerCaps(data.lastStatus?.caps)   // absent (older Android builds): no extensions
             case MsgType.smsBatch:

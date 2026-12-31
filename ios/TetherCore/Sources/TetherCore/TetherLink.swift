@@ -19,6 +19,11 @@ public protocol IdentityStore: AnyObject {
     var peerKey: Data? { get set }
     var peerName: String? { get set }
     var peripheralID: UUID? { get set }
+    var wifiHint: String? { get set }
+}
+
+public extension IdentityStore {
+    var wifiHint: String? { get { nil } set {} }
 }
 
 public protocol TetherLinkDelegate: AnyObject {
@@ -45,6 +50,8 @@ public final class TetherLink: NSObject {
 
     private let store: IdentityStore
     private var central: CBCentralManager!
+    private var wifi: WifiLink?
+    private var dynamicWifiHints: [String] = []
     private var peripheral: CBPeripheral?
     private var pairing: PairingCode?
     /// Other Tether phones nearby that rejected this iPhone: ignored for a while ([ForeignPeripherals], #88).
@@ -99,11 +106,34 @@ public final class TetherLink: NSObject {
         if let restoreID { opts[CBCentralManagerOptionRestoreIdentifierKey] = restoreID }
         #endif
         central = CBCentralManager(delegate: self, queue: queue, options: opts)
+        #if canImport(Network)
+        let w = WifiLink(queue: queue, log: { [weak self] msg in self?.log(msg) })
+        w.onReady = { [weak self] _, _ in self?.wifiReady() }
+        w.onData = { [weak self] data in
+            guard let self, self.transport == "wifi" else { return }
+            self.received(data)
+        }
+        w.onEnded = { [weak self] reason in
+            guard let self, self.transport == "wifi" else { return }
+            self.failAndRetry(reason)
+        }
+        wifi = w
+        if let hint = store.wifiHint { w.setHints([hint]) }
+        #endif
     }
 
     public var isPaired: Bool { store.peerKey != nil }
 
     // MARK: - Public API (any thread)
+
+    public func updateWifiHints(_ endpoints: [String]) {
+        queue.async {
+            self.dynamicWifiHints = endpoints
+            var all = endpoints
+            if let h = self.store.wifiHint, !all.contains(h) { all.append(h) }
+            self.wifi?.setHints(all)
+        }
+    }
 
     public func pair(with code: PairingCode) {
         queue.async {
@@ -115,7 +145,11 @@ public final class TetherLink: NSObject {
             self.store.peerKey = code.peripheralKey
             self.store.peerName = code.deviceName
             self.store.peripheralID = nil
+            self.store.wifiHint = code.wifiHint
+            self.dynamicWifiHints = []
             self.disconnect(reason: "pairing")
+            if let h = code.wifiHint { self.wifi?.setHints([h]) }
+            self.wifi?.start()
             self.startIfReady()
         }
     }
@@ -127,7 +161,10 @@ public final class TetherLink: NSObject {
                 self.store.peerKey = nil
                 self.store.peerName = nil
                 self.store.peripheralID = nil
+                self.store.wifiHint = nil
+                self.dynamicWifiHints = []
                 self.pairing = nil
+                self.wifi?.stop()
                 self.disconnect(reason: "unpaired")
                 self.central.stopScan()
                 self.state = .unpaired
@@ -178,7 +215,35 @@ public final class TetherLink: NSObject {
         }
     }
 
+    private func wifiReady() {
+        guard isPaired else { wifi?.closeConnection(); return }
+        if transport == "wifi" { return }
+        if session != nil && callsUp {
+            log("wifi ready, waiting for active call to finish before switching")
+            return
+        }
+        if session != nil || settingUp || peripheral != nil {
+            resetSession(reason: "switching to wifi")
+            if let p = peripheral {
+                if p.state == .connected { cancelledByUs = p.identifier }
+                central.cancelPeripheralConnection(p)
+                peripheral = nil
+            }
+            central.stopScan()
+        }
+        settingUp = true
+        armSetupWatchdog()
+        openTransport("wifi")
+    }
+
     private func startIfReady() {
+        if isPaired {
+            var all = dynamicWifiHints
+            if let h = store.wifiHint, !all.contains(h) { all.append(h) }
+            if !all.isEmpty { wifi?.setHints(all) }
+            wifi?.start()
+            wifi?.kick()
+        }
         let busy = settingUp || session != nil || handshake != nil || channel != nil || transport != "none"
         switch LinkStart.step(poweredOn: central.state == .poweredOn, paired: isPaired, held: Self.phase(peripheral), sessionOrSetup: busy) {
         case .notReady, .waitForConnect, .keep: return
@@ -218,6 +283,7 @@ public final class TetherLink: NSObject {
             guard self.isPaired, self.session == nil, !self.settingUp else { return }
             self.log(why)
             self.failures.removeAll(); self.retryItem?.cancel(); self.retryItem = nil
+            self.wifi?.kick()
             self.renewPendingConnect()
             self.startIfReady()
         }
@@ -281,6 +347,9 @@ public final class TetherLink: NSObject {
         setupWatchdog?.cancel(); setupWatchdog = nil
         l2capTimer?.cancel(); l2capTimer = nil
         upgradeItem?.cancel(); upgradeItem = nil
+        if transport == "wifi" {
+            wifi?.closeConnection()
+        }
         if let ch = channel {
             let i: InputStream? = ch.inputStream, o: OutputStream? = ch.outputStream
             i?.close(); o?.close()
@@ -376,7 +445,8 @@ public final class TetherLink: NSObject {
     private func armSetupWatchdog() {
         setupWatchdog?.cancel()
         let item = DispatchWorkItem { [weak self] in
-            guard let self, !self.state.isConnected, self.peripheral?.state == .connected else { return }
+            guard let self, !self.state.isConnected,
+                  self.peripheral?.state == .connected || self.transport == "wifi" else { return }
             self.failAndRetry("setup timed out")
         }
         setupWatchdog = item
@@ -441,6 +511,15 @@ public final class TetherLink: NSObject {
     }
 
     private func flush() {
+        if transport == "wifi" {
+            if !outBuffer.isEmpty {
+                let data = outBuffer
+                outBuffer = Data()
+                wifi?.send(data)
+            }
+            audioBacklog = 0
+            return
+        }
         if let ch = channel {
             let maybeOut: OutputStream? = ch.outputStream
             guard let out = maybeOut else { return }
@@ -537,7 +616,7 @@ public final class TetherLink: NSObject {
             sessionSince = Date()
             restartsOnOpenConnection = 0
             log("session up over \(transport)")
-            if transport == "l2cap" { l2capOpenFailed = false; upgradeTries = 0 } else if l2capOpenFailed { scheduleL2capUpgrade() }
+            if transport == "l2cap" || transport == "wifi" { l2capOpenFailed = false; upgradeTries = 0 } else if l2capOpenFailed { scheduleL2capUpgrade() }
             settingUp = false
             setupWatchdog?.cancel(); setupWatchdog = nil
             failures.removeAll()
@@ -610,10 +689,15 @@ extension TetherLink: CBCentralManagerDelegate {
     public func centralManagerDidUpdateState(_ central: CBCentralManager) {
         switch central.state {
         case .poweredOn: startIfReady()
-        case .unauthorized: state = .unauthorized
+        case .unauthorized:
+            if transport != "wifi" { state = .unauthorized }
+            if isPaired { wifi?.start() }
         default:
-            disconnect(reason: "bluetooth \(central.state.rawValue)")
-            state = .poweredOff
+            if transport != "wifi" {
+                disconnect(reason: "bluetooth \(central.state.rawValue)")
+                state = isPaired ? .searching : .poweredOff
+            }
+            if isPaired { wifi?.start() }
         }
     }
 
@@ -628,7 +712,7 @@ extension TetherLink: CBCentralManagerDelegate {
 
     public func centralManager(_ central: CBCentralManager, didDiscover p: CBPeripheral,
                                advertisementData: [String: Any], rssi RSSI: NSNumber) {
-        guard isPaired else { return }
+        guard isPaired, transport != "wifi" else { return }
         if foreign.ignores(p.identifier, now: Date()) { return }
         if let cur = peripheral {
             if cur.state == .connected || cur.identifier == p.identifier && cur.state == .connecting { return }
@@ -641,6 +725,11 @@ extension TetherLink: CBCentralManagerDelegate {
     }
 
     public func centralManager(_ central: CBCentralManager, didConnect p: CBPeripheral) {
+        guard transport != "wifi" else {
+            cancelledByUs = p.identifier
+            central.cancelPeripheralConnection(p)
+            return
+        }
         connectWatchdog?.cancel(); connectWatchdog = nil
         connectedThisAttempt = true
         l2capOpenFailed = false; upgradeTries = 0
@@ -654,6 +743,7 @@ extension TetherLink: CBCentralManagerDelegate {
     }
 
     public func centralManager(_ central: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
+        guard transport != "wifi" else { return }
         failAndRetry("connect failed: \(Self.describe(error))")
     }
 
@@ -667,6 +757,7 @@ extension TetherLink: CBCentralManagerDelegate {
     public func centralManager(_ central: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
         // The disconnect we caused ourselves (failAndRetry already reconnected): not a second failure.
         if cancelledByUs == p.identifier { cancelledByUs = nil; log("disconnected (by us)"); return }
+        if transport == "wifi" { return }
         // A connect that never connected and ends without an error was cancelled by us (opening the app, the connect
         // watchdog): not a failure. Treating it as one tore down the connect that replaced it and, after three, put
         // the app into back-off right when it should connect (seen 2026-11-22 after closing and reopening the app).

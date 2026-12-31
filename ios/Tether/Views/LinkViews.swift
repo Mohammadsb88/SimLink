@@ -26,18 +26,49 @@ struct LinkView: View {
                     ) { scanning = true }
                 } else {
                     Section {
-                        HStack(spacing: 14) {
-                            Image(systemName: model.linkState.isConnected ? "antenna.radiowaves.left.and.right" : "antenna.radiowaves.left.and.right.slash")
-                                .font(.system(size: 34))
-                                .foregroundStyle(model.linkState.isConnected ? .teal : .secondary)
-                                .frame(width: 48)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(model.peerName).font(.headline)
-                                Text(stateLine).font(.subheadline).foregroundStyle(.secondary)
-                                if model.linkState == .searching {
-                                    Text("Open Tether on the Android phone and check that Bluetooth is enabled on both devices.")
-                                        .font(.footnote)
-                                        .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(spacing: 14) {
+                                ZStack {
+                                    Circle()
+                                        .fill((model.linkState.isConnected ? Color.teal : Color.secondary).opacity(0.14))
+                                        .frame(width: 50, height: 50)
+                                    Image(systemName: linkSymbol)
+                                        .font(.system(size: 24, weight: .semibold))
+                                        .foregroundStyle(model.linkState.isConnected ? .teal : .secondary)
+                                }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(model.peerName).font(.headline)
+                                    Text(stateLine).font(.subheadline).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if let rtt = model.link.lastRoundTripMs, model.linkState.isConnected {
+                                    Text("\(rtt) ms")
+                                        .font(.caption.monospacedDigit().weight(.semibold))
+                                        .foregroundStyle(.teal)
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 4)
+                                        .background(Color.teal.opacity(0.14), in: Capsule())
+                                }
+                            }
+                            if model.linkState == .searching {
+                                Text("Open Tether on the Android phone and check that Bluetooth is enabled on both devices.")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            } else if case .connected(let t) = model.linkState {
+                                HStack(spacing: 8) {
+                                    Label(t == "wifi" ? "Hotspot HD Audio" : "Bluetooth LE",
+                                          systemImage: t == "wifi" ? "wifi" : "dot.radiowaves.left.and.right")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(.teal)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(Color.teal.opacity(0.12), in: Capsule())
+                                    if let ep = model.status?.wifiEndpoints?.first {
+                                        Text(ep)
+                                            .font(.caption.monospacedDigit())
+                                            .foregroundStyle(.secondary)
+                                            .environment(\.layoutDirection, .leftToRight)
+                                    }
                                 }
                             }
                         }
@@ -314,9 +345,18 @@ struct LinkView: View {
         }
     }
 
+    private var linkSymbol: String {
+        switch model.linkState {
+        case .connected(let t): t == "wifi" ? "wifi" : "antenna.radiowaves.left.and.right"
+        default: "antenna.radiowaves.left.and.right.slash"
+        }
+    }
+
     private var stateLine: String {
         switch model.linkState {
-        case .connected(let t): String(localized: "Connected over \(t == "l2cap" ? "L2CAP" : "GATT")")
+        case .connected(let t):
+            let kind = t == "wifi" ? "Wi-Fi Hotspot" : (t == "l2cap" ? "L2CAP" : "GATT")
+            return String(localized: "Connected over \(kind)")
         case .connecting, .handshaking: String(localized: "Connecting…")
         case .searching: model.isPaired ? String(localized: "Searching for Android phone…") : String(localized: "Not paired")
         case .poweredOff: String(localized: "Bluetooth is off")

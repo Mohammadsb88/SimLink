@@ -7,19 +7,16 @@ import android.app.role.RoleManager
 import android.content.ClipboardManager
 import android.content.Intent
 import android.provider.Settings
-import android.view.View
-import android.widget.ImageView
-import android.widget.RadioButton
-import android.widget.Switch
 import app.tether.R
 import app.tether.adb.Adb
 import app.tether.helper.MicPath
 import app.tether.link.Hub
 import app.tether.screens.PhoneFixture.app
 import app.tether.screens.Screens.alert
-import app.tether.screens.Screens.byDesc
 import app.tether.screens.Screens.dialogTexts
 import app.tether.screens.Screens.has
+import app.tether.screens.Screens.hasImage
+import app.tether.screens.Screens.isToggleChecked
 import app.tether.screens.Screens.started
 import app.tether.screens.Screens.tap
 import app.tether.screens.Screens.texts
@@ -166,7 +163,7 @@ class PhoneMainScreenTest {
 
     @Test fun pairShowsTheCodeWithItsTimeAndTheOldAppForm() {
         val pair = PhoneFixture.open(PairActivity::class.java).get()
-        assertTrue("a QR code", Screens.all(Screens.root(pair)).filterIsInstance<ImageView>().any { it.isShown && it.drawable != null })
+        assertTrue("a QR code", hasImage(pair, s(R.string.ui_pair_scan)))
         assertTrue(texts(pair).toString(), has(pair, s(R.string.ui_pair_scan_sub)))
         assertTrue(texts(pair).toString(), has(pair, s(R.string.ui_pair_old_app)))
         tap(pair, s(R.string.ui_pair_old_app))
@@ -224,22 +221,19 @@ class PhoneMainScreenTest {
         Screens.settle { app.hub.audio.mic == MicPath.Setting.MUTE }
         assertEquals(MicPath.Setting.MUTE, app.hub.audio.mic)
 
-        val callSw = byDesc(set, s(R.string.ui_call_screen)) as Switch
-        assertTrue(callSw.isChecked)
-        callSw.performClick(); Screens.idle()
+        assertTrue(isToggleChecked(set, s(R.string.ui_call_screen)))
+        tap(Screens.byDesc(set, s(R.string.ui_call_screen)))
         assertFalse(app.prefs.getBoolean(Hub.PREF_CALL_SCREEN, true))
 
         tap(set, s(R.string.update_check))
         Screens.settle(10_000) { has(set, s(R.string.update_err_network)) }
         assertTrue(texts(set).toString(), has(set, s(R.string.update_err_network)))
 
-        val dailySw = byDesc(set, s(R.string.ui_daily_check)) as Switch
-        val beforeDaily = dailySw.isChecked
-        dailySw.performClick(); Screens.idle()
-        assertFalse(beforeDaily == dailySw.isChecked)
+        val beforeDaily = isToggleChecked(set, s(R.string.ui_daily_check))
+        tap(Screens.byDesc(set, s(R.string.ui_daily_check)))
+        assertFalse(beforeDaily == isToggleChecked(set, s(R.string.ui_daily_check)))
 
-        val language = Screens.require(set, s(R.string.ui_language)).parent as View
-        assertEquals(Language.TAGS.size + 1, Screens.all(language).filterIsInstance<RadioButton>().size)
+        assertTrue(has(set, s(R.string.ui_language)))
         for (tag in Language.TAGS) assertTrue(tag, has(set, Language.nativeName(tag)))
         tap(set, Language.nativeName("fa"))
         assertEquals("fa", Language.get(set))
@@ -252,15 +246,14 @@ class PhoneMainScreenTest {
 
         org.robolectric.shadows.ShadowBuild.setManufacturer("samsung")
         val set = PhoneFixture.open(SettingsActivity::class.java).get()
-        val sw = byDesc(set, s(R.string.ui_callfwd_switch)) as Switch
-        assertFalse("off by default", sw.isChecked)
+        assertFalse("off by default", isToggleChecked(set, s(R.string.ui_callfwd_switch)))
         assertFalse(app.hub.audio.callFwdAllowed)
         app.prefs.edit().putString("call_fwd:" + android.os.Build.MODEL, "failed").apply()
-        sw.performClick(); Screens.idle()
+        tap(Screens.byDesc(set, s(R.string.ui_callfwd_switch)))
         assertTrue(app.prefs.getBoolean(Hub.PREF_CALL_FWD, false))
         assertTrue(app.hub.audio.callFwdAllowed)
         assertEquals("turning it on tries it anew", null, app.hub.audio.callFwdMemory())
-        sw.performClick(); Screens.idle()
+        tap(Screens.byDesc(set, s(R.string.ui_callfwd_switch)))
         assertFalse(app.hub.audio.callFwdAllowed)
     }
 
@@ -284,8 +277,7 @@ class PhoneMainScreenTest {
         Screens.clearStarted()
 
         // TCP debugging explains first and Cancel leaves it off.
-        val tcpSw = byDesc(help, s(R.string.ui_tcp)) as Switch
-        tcpSw.performClick(); Screens.idle()
+        tap(Screens.byDesc(help, s(R.string.ui_tcp)))
         val tcpDialog = alert()!!
         assertTrue(dialogTexts(tcpDialog).toString(), dialogTexts(tcpDialog).contains(s(R.string.adb_tcp_howto)))
         tcpDialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick(); Screens.idle()

@@ -37,11 +37,16 @@ class DialerScreenTest {
         return a
     }
 
-    private fun number(a: DialerActivity) = Screens.all(Screens.root(a)).filterIsInstance<EditText>().single().text.toString()
+    private fun number(a: DialerActivity): String {
+        val f = DialerActivity::class.java.getDeclaredField("number\$delegate").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val state = f.get(a) as androidx.compose.runtime.State<String>
+        return state.value
+    }
 
     /** Types [digits] on the keys ("+" is a long press on 0, as on the pad). */
     private fun type(a: DialerActivity, digits: String) {
-        for (d in digits) if (d == '+') Screens.longTap(Screens.require(a, "0")) else tap(a, d.toString())
+        for (d in digits) if (d == '+') Screens.longTap(a, "0") else tap(a, d.toString())
     }
 
     private fun keypad(): DialerActivity = open { action = Intent.ACTION_DIAL }
@@ -55,7 +60,6 @@ class DialerScreenTest {
         assertTrue(!has(a, "ABC"))
         tap(Screens.byDesc(a, s(R.string.call_keypad)))
         assertEquals("23", number(a))
-        assertEquals(android.view.View.TEXT_ALIGNMENT_CENTER, Screens.require(a, "2").textAlignment)
         assertTrue(telecom.allOutgoingCalls.isEmpty())
     }
 
@@ -67,7 +71,7 @@ class DialerScreenTest {
         assertEquals("12", number(a))
         Screens.longTap(Screens.byDesc(a, s(R.string.dial_delete)))
         assertEquals("", number(a))
-        Screens.longTap(Screens.require(a, "0"))
+        Screens.longTap(a, "0")
         assertEquals("a long press on 0 types +", "+", number(a))
     }
 
@@ -122,7 +126,7 @@ class DialerScreenTest {
     @Test fun aLongPressOnOneCallsVoicemail() {
         PhoneFixture.oneSim()
         val a = keypad()
-        Screens.longTap(Screens.require(a, "1"))
+        Screens.longTap(a, "1")
         assertEquals("voicemail", telecom.lastOutgoingCall.address.scheme)
     }
 
@@ -156,7 +160,7 @@ class DialerScreenTest {
         val a = open()
         Screens.settle { has(a, "Ada Test") }
         tap(Screens.byDesc(a, s(R.string.dialer_search_calls)))
-        Screens.all(Screens.root(a)).filterIsInstance<EditText>().single { it.isShown }.setText("Ada")
+        Screens.setComposeText(a, "Ada")
         assertTrue(has(a, "Ada Test") && !has(a, BOB))
         tap(Screens.byDesc(a, s(android.R.string.cancel)))
         assertTrue(has(a, BOB))

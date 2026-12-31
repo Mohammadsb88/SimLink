@@ -35,8 +35,8 @@ class ShareProxy(private val ctx: Context) {
         const val PORT = 8118
         private const val IDLE_MS = 5 * 60_000
         /** Downstream interface names Android uses for tethering on this phone (see `dumpsys tethering`). */
-        /** Samsung's hotspot is swlan0; plain wlanN is the Wi-Fi client and is never listened on. */
-        private val TETHER_IF = Regex("(swlan|softap|ap_br_\\w+|bt-pan|rndis|ncm|usb)\\d*")
+        /** Samsung's hotspot is swlan0, MediaTek/Xiaomi's is ap0; plain wlanN is the Wi-Fi client and is never listened on. */
+        private val TETHER_IF = Regex("(ap\\d+|swlan\\d*|softap\\d*|ap_br_\\w+|bt-pan|rndis\\d*|ncm\\d*|usb\\d*)")
         /** At most this many proxied connections at once (each takes two threads). */
         private const val MAX_CONNECTIONS = 128
     }

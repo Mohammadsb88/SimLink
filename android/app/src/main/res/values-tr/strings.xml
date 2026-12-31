@@ -359,4 +359,10 @@
     <string name="dialer_search_calls">Ad veya numara ara</string>
     <string name="dialer_no_calls">Eşleşen arama yok</string>
     <string name="adb_revoked">Android artık bu eşleştirmeyi kabul etmiyor. Arama sesinin bilgisayar olmadan yeniden başlayabilmesi için tekrar eşleştirin.</string>
+    <string name="ui_hotspot_link">Hotspot Wi-Fi bağlantısı</string>
+    <string name="ui_hotspot_ready">%1$s üzerinde dinleniyor</string>
+    <string name="ui_hotspot_waiting">Düşük gecikmeli HD ses için Hotspot veya Wi-Fi açın</string>
+    <string name="ui_tcp_auto_ready">Hotspot ADB etkin: 127.0.0.1:%1$d</string>
+    <string name="ui_transport_wifi">Wi-Fi Hotspot</string>
+    <string name="ui_transport_ble">Bluetooth</string>
 </resources>

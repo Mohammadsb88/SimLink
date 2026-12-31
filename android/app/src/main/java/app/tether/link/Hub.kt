@@ -260,6 +260,13 @@ class Hub(private val app: TetherApp) : ConnectionListener {
         app.keys.central(c.peerKey)?.let { c.name = it.name; c.kind = it.kind }
         clientCodecs.known(peerHex(c))?.let { c.codecs = it }
         val olds = conns.filter { it !== c && it.peerKey.contentEquals(c.peerKey) }
+        // Keep a live Wi-Fi Hotspot session ahead of a duplicate BLE reconnect unless the new link is also Wi-Fi.
+        val liveWifi = olds.firstOrNull { it.isUp && it.transport.label == "wifi" }
+        if (liveWifi != null && c.transport.label != "wifi") {
+            LinkLog.add("kept existing wifi session over duplicate ${c.transport.label}")
+            c.close("replaced by active wifi link")
+            return
+        }
         conns.add(c)
         olds.forEach { old ->
             c.lastAction = maxOf(c.lastAction, old.lastAction)
@@ -275,7 +282,9 @@ class Hub(private val app: TetherApp) : ConnectionListener {
         if (newlyPaired) kindPending.add(c) else holdLeFor(c)
         ext(c)
         // The reconnected owner of a call keeps its fast link from the start (no "balanced" before audio control re-picks it).
-        LinkService.running?.peripheral?.tune(c.transport.address, high = audio.target === c || audio.announcedOwner() === c)
+        if (c.transport.label in setOf("l2cap", "gatt")) {
+            LinkService.running?.peripheral?.tune(c.transport.address, high = audio.target === c || audio.announcedOwner() === c)
+        }
         audioCtl.execute { audio.reconcile() }
         bg { pushStatus() }
     }
@@ -302,7 +311,7 @@ class Hub(private val app: TetherApp) : ConnectionListener {
         if (conns.remove(c)) {
             if (conns.none { it.isUp }) LinkService.running?.peripheral?.setLinked(false)
             // A reconnect replaces a link from the same address: its tuning belongs to the new link now.
-            if (conns.none { it.transport.address == c.transport.address }) {
+            if (c.transport.label in setOf("l2cap", "gatt") && conns.none { it.transport.address == c.transport.address }) {
                 LinkService.running?.peripheral?.untune(c.transport.address)
                 LinkService.running?.peripheral?.releaseLe(c.transport.address)   // a held link blocks the app's next connect
                 // Android keeps the released LE link ~4 s; an app reopened in that window attaches its connect to it and
@@ -845,6 +854,10 @@ class Hub(private val app: TetherApp) : ConnectionListener {
         .put("tools", JSONObject().put("ussd", true).put("find", true).put("ringer", true).put("schedule", true))
         .put("ringer", ringer.mode()).put("dnd", ringer.dndAccess())
         .put(Ext.CAPS, extensions.capsJson())
+        .apply {
+            val eps = LinkService.running?.wifiPeripheral?.endpoints().orEmpty()
+            if (eps.isNotEmpty()) put("wifiEndpoints", JSONArray(eps))
+        }
 
     /** Status plus the list of connected clients (each client sees which one is itself). */
     /** Synchronized: callers on other threads (battery, data SIM) must not send a stale status after a newer one. */
@@ -933,7 +946,9 @@ class Hub(private val app: TetherApp) : ConnectionListener {
     }
 
     /** GATT notification on the wake characteristic: reliably wakes a suspended iPhone app. */
-    fun wake(c: Connection): String = LinkService.running?.peripheral?.wake(c.transport.address) ?: "no peripheral"
+    fun wake(c: Connection): String =
+        if (c.transport.label !in setOf("l2cap", "gatt")) "not ble"
+        else LinkService.running?.peripheral?.wake(c.transport.address) ?: "no peripheral"
 
     /**
      * Call info as one client sees it. `elsewhere` = the call's audio is on another client (it was answered
@@ -968,7 +983,7 @@ class Hub(private val app: TetherApp) : ConnectionListener {
         if (info.state in setOf("ringing", "dialing", "connecting")) audio.restoreCallFwdIfNeeded()
         val anyCall = CallRegistry.active().isNotEmpty()
         if (info.state in setOf("ringing", "connecting", "dialing") || (info.state == "ended" && !anyCall && audio.target == null))
-            for (c in to) if (c.transport.label != "memory") LinkService.running?.peripheral?.tune(c.transport.address, high = info.state != "ended")
+            for (c in to) if (c.transport.label in setOf("l2cap", "gatt")) LinkService.running?.peripheral?.tune(c.transport.address, high = info.state != "ended")
         audioCtl.execute { audio.reconcile() }
         refresh()
     }
@@ -1647,7 +1662,7 @@ class Hub(private val app: TetherApp) : ConnectionListener {
             startHelper(k.rate, uplinkPreference.preferred.wire)
             c.sendUrgent(startMessage(k))
             muteLocalMic(true)
-            LinkService.running?.peripheral?.tune(c.transport.address, high = true)
+            if (c.transport.label in setOf("l2cap", "gatt")) LinkService.running?.peripheral?.tune(c.transport.address, high = true)
             Log.i(TAG, "call audio started: ${k.name} @ ${k.rate} to ${c.name}")
         }
 
@@ -1678,11 +1693,11 @@ class Hub(private val app: TetherApp) : ConnectionListener {
             oldCodec?.release()
             old?.takeIf { it !== c }?.sendUrgent(Message(T.AUDIO_STOP))   // the same link (a new codec): only the new start
             // The same phone back on a new link keeps its fast interval: no slow-down request in between (issue #13).
-            old?.takeIf { it.transport.address != c.transport.address }?.let { LinkService.running?.peripheral?.tune(it.transport.address, high = false) }
+            old?.takeIf { it.transport.label in setOf("l2cap", "gatt") && it.transport.address != c.transport.address }?.let { LinkService.running?.peripheral?.tune(it.transport.address, high = false) }
             c.sendUrgent(startMessage(k))
             uplinkTold = null   // the new audio.start: the client assumes on again
             tellUplink()
-            LinkService.running?.peripheral?.tune(c.transport.address, high = true)
+            if (c.transport.label in setOf("l2cap", "gatt")) LinkService.running?.peripheral?.tune(c.transport.address, high = true)
             Log.i(TAG, "call audio moved from ${old?.name} to ${c.name}")
             refresh()
         }
@@ -1731,7 +1746,7 @@ class Hub(private val app: TetherApp) : ConnectionListener {
             telecomWanted = false
             muteLocalMic(false)
             quietLocalEarpiece(false)
-            t?.let { LinkService.running?.peripheral?.tune(it.transport.address, high = false) }
+            t?.takeIf { it.transport.label in setOf("l2cap", "gatt") }?.let { LinkService.running?.peripheral?.tune(it.transport.address, high = false) }
             Log.i(TAG, "call audio stopped (down $downFrames frames, avg encode ${if (downFrames > 0) encodeNanos / downFrames / 1000 else 0} µs; " +
                 "up $upFrames frames, avg decode ${if (upFrames > 0) decodeNanos / upFrames / 1000 else 0} µs)")
         }

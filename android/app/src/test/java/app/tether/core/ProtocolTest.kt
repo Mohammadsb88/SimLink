@@ -152,6 +152,13 @@ class ProtocolTest {
         assertFalse(PairingCode.isPairLink(pc.getString("string")))
         for (bad in listOf("tether://pair?c=zz", "tether://pair?x=1", "tether://pair", "tether://pair?c=$body.x",
             "tether://dial?number=1", "https://example.com/?c=$body")) assertNull(bad, PairingCode.parse(bad))
+
+        val baseCode = PairingCode.parse(pc.getString("string"))!!
+        val hinted = PairingCode(baseCode.peripheralKey, baseCode.token, baseCode.deviceName, "10.135.215.35:47820")
+        val parsedHint = PairingCode.parse(hinted.link())!!
+        assertEquals("10.135.215.35:47820", parsedHint.wifiHint)
+        assertEquals(baseCode.deviceName, parsedHint.deviceName)
+        assertEquals(baseCode.encode(), hinted.encode())
     }
 
     @Test fun g711Vector() {

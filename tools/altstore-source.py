@@ -14,8 +14,8 @@ Format: https://faq.altstore.io/developers/make-a-source (standard library only;
 """
 import argparse, io, json, os, plistlib, re, sys, tempfile, zipfile
 
-REPO = "https://github.com/amirwmr/tether"
-RAW = "https://raw.githubusercontent.com/amirwmr/tether/main"
+REPO = "https://github.com/Mohammadsb88/SimLink"
+RAW = "https://raw.githubusercontent.com/Mohammadsb88/SimLink/main"
 SCREENSHOTS = ["recents", "thread", "one-time-code", "contacts", "keypad", "in-call", "phone-tools", "messages-persian"]
 
 

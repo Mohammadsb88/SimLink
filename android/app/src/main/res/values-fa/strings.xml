@@ -368,4 +368,10 @@
     <string name="dialer_search_calls">جستجوی نام یا شماره</string>
     <string name="dialer_no_calls">تماس مطابقی یافت نشد</string>
     <string name="adb_revoked">اندروید این جفت‌سازی را دیگر نمی‌پذیرد. دوباره جفت کنید تا صدای تماس بدون رایانه راه‌اندازی شود.</string>
+    <string name="ui_hotspot_link">ارتباط مستقیم هات‌اسپات</string>
+    <string name="ui_hotspot_ready">آماده روی %1$s</string>
+    <string name="ui_hotspot_waiting">برای صدای HD بدون تأخیر، هات‌اسپات یا وای‌فای را روشن کنید</string>
+    <string name="ui_tcp_auto_ready">اشکال‌زدایی هات‌اسپات فعال روی 127.0.0.1:%1$d</string>
+    <string name="ui_transport_wifi">وای‌فای هات‌اسپات</string>
+    <string name="ui_transport_ble">بلوتوث</string>
 </resources>

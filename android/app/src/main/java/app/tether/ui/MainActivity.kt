@@ -2,305 +2,855 @@ package app.tether.ui
 
 import android.Manifest
 import android.app.Activity
+import android.app.NotificationManager
 import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
-import android.view.Gravity
-import android.view.View
-import android.widget.LinearLayout
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.BatteryStd
+import androidx.compose.material.icons.rounded.BluetoothDisabled
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Dialpad
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SimCard
+import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import app.tether.R
+import app.tether.TetherApp
 import app.tether.helper.MicPath
-import app.tether.adb.Adb
 import app.tether.link.LinkService
+import app.tether.ui.compose.PulsingStatusDot
+import app.tether.ui.compose.SimCard
+import app.tether.ui.compose.SimChevron
+import app.tether.ui.compose.SimChip
+import app.tether.ui.compose.SimIconBadge
+import app.tether.ui.compose.SimLinkTheme
+import app.tether.ui.compose.SimPrimaryButton
+import app.tether.ui.compose.SimRow
+import app.tether.ui.compose.SimSecondaryButton
+import app.tether.ui.compose.SimSectionHeader
+import app.tether.ui.compose.SimTopBar
+import app.tether.ui.compose.UiTone
+import app.tether.ui.compose.toneColor
 import app.tether.update.UpdateUi
 
 /**
- * The app's first screen. Until setup is done (or put off with Later) it walks through the steps one at a time: a
- * progress bar, the next step with its one button at the bottom, the others as a short list. After that it is Home:
- * whether calls work, what is wrong if they do not (with the fix), the paired devices and the call audio, and the way
- * to Pairing, Settings and Help.
+ * Home & guided onboarding screen in Jetpack Compose + Material 3.
+ * Preserves the full step-by-step setup wizard, live hotspot/BLE transport status,
+ * Dual-SIM + battery telemetry, audio helper warnings, and quick navigation.
  */
-class MainActivity : Screen() {
-    private var dialerRequestMessage: Int? = null
+class MainActivity : ComponentActivity() {
+    private lateinit var app: TetherApp
+    private var dialerRequestMessage by mutableStateOf<Int?>(null)
+    private var tick by mutableIntStateOf(0)
+    private val updater by lazy { SharedActions.updater(this) }
 
-    /** Runtime permissions this Android version knows: Bluetooth ones from 12, notifications from 13. */
+    private val refreshListener: () -> Unit = { runOnUiThread { tick++ } }
+
     private val perms = (
         (if (Build.VERSION.SDK_INT >= 31) listOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE) else emptyList()) +
-        (if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()) + listOf(
-        Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS, Manifest.permission.SEND_SMS,
-        Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS, Manifest.permission.READ_CALL_LOG,
-        Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_PHONE_NUMBERS, Manifest.permission.CALL_PHONE,
-        Manifest.permission.ANSWER_PHONE_CALLS,
-    )).toTypedArray()
+            (if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()) +
+            listOf(
+                Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS, Manifest.permission.SEND_SMS,
+                Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS, Manifest.permission.READ_CALL_LOG,
+                Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_PHONE_NUMBERS, Manifest.permission.CALL_PHONE,
+                Manifest.permission.ANSWER_PHONE_CALLS,
+            )
+        ).toTypedArray()
+
+    private class Step(
+        val icon: ImageVector,
+        val title: String,
+        val body: String,
+        val action: String,
+        val done: Boolean,
+        val extra: String? = null,
+        val isWifiStep: Boolean = false,
+        val run: () -> Unit,
+    )
+
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(Language.wrap(newBase))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        app = application as TetherApp
         if (missingPerms().isEmpty()) LinkService.start(this) else requestPermissions(missingPerms(), 1)
+        setContent {
+            SimLinkTheme {
+                val _t = tick
+                MainScreen()
+            }
+        }
     }
 
     override fun onResume() {
         super.onResume()
+        app.hub.addListener(refreshListener)
+        updater.addListener(refreshListener)
         updater.maybeCheckDaily()
+        tick++
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+    override fun onPause() {
+        app.hub.removeListener(refreshListener)
+        updater.removeListener(refreshListener)
+        super.onPause()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         LinkService.start(this)
-        render()
+        tick++
     }
 
     private fun missingPerms() = perms.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }.toTypedArray()
 
-    // ------------------------------------------------------------------ setup steps
-
-    private class Step(val icon: Int, val title: String, val body: String, val action: String, val done: Boolean,
-                       val extra: String? = null, val run: () -> Unit)
+    private var later: Boolean
+        get() = app.prefs.getBoolean(PREF_SETUP_LATER, false)
+        set(v) {
+            app.prefs.edit().putBoolean(PREF_SETUP_LATER, v).apply()
+            tick++
+        }
 
     private fun steps(): List<Step> {
         val pm = getSystemService(PowerManager::class.java)
-        val audioStep = if (Build.VERSION.SDK_INT >= 30)
-            Step(R.drawable.ic_ui_wifi, getString(R.string.ui_step_audio_title), getString(R.string.ui_step_audio_body),
-                getString(R.string.ui_step_audio_action), wirelessSetupCompleted(), getString(R.string.ui_step_audio_extra)) { startWirelessDebuggingPairing() }
-        else
-            Step(R.drawable.ic_ui_lan, getString(R.string.ui_step_audio_title), getString(R.string.adb_tcp_howto),
-                getString(R.string.action_enable), tcpDebuggingOn() && Adb.hasSecureSettings(this)) { enableTcpAdb() }
+        val audioStep = if (Build.VERSION.SDK_INT >= 30) {
+            Step(
+                icon = Icons.Rounded.Wifi,
+                title = getString(R.string.ui_step_audio_title),
+                body = getString(R.string.ui_step_audio_body),
+                action = getString(R.string.ui_step_audio_action),
+                done = SharedActions.wirelessSetupCompleted(app),
+                extra = getString(R.string.ui_step_audio_extra),
+                isWifiStep = true,
+                run = { SharedActions.startWirelessDebuggingPairing(this) },
+            )
+        } else {
+            Step(
+                icon = Icons.Rounded.Lan,
+                title = getString(R.string.ui_step_audio_title),
+                body = getString(R.string.adb_tcp_howto),
+                action = getString(R.string.action_enable),
+                done = SharedActions.tcpDebuggingOn(app) && app.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED,
+                run = { SharedActions.enableTcpAdb(this, app) { tick++ } },
+            )
+        }
         return listOf(
-            Step(R.drawable.ic_ui_verified_user, getString(R.string.ui_step_perms_title), getString(R.string.ui_step_perms_body),
-                getString(R.string.ui_allow), missingPerms().isEmpty()) { requestPermissions(missingPerms(), 1) },
-            Step(R.drawable.ic_ui_call, getString(R.string.ui_step_dialer_title), getString(R.string.ui_step_dialer_body),
-                getString(R.string.ui_set_default), app.sims.isDialer()) { requestDialerRole() },
-            Step(R.drawable.ic_ui_battery_full, getString(R.string.ui_step_battery_title), getString(R.string.ui_step_battery_body),
-                getString(R.string.ui_allow), pm.isIgnoringBatteryOptimizations(packageName)) {
-                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
-            },
-            *(if (Build.VERSION.SDK_INT >= 34) arrayOf(Step(R.drawable.ic_ui_call, getString(R.string.step_full_screen),
-                getString(R.string.help_full_screen), getString(R.string.ui_allow),
-                getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent()) {
-                runCatching { startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName"))) }
-            }) else emptyArray()),
+            Step(
+                icon = Icons.Rounded.VerifiedUser,
+                title = getString(R.string.ui_step_perms_title),
+                body = getString(R.string.ui_step_perms_body),
+                action = getString(R.string.ui_allow),
+                done = missingPerms().isEmpty(),
+                run = { requestPermissions(missingPerms(), 1) },
+            ),
+            Step(
+                icon = Icons.Rounded.Call,
+                title = getString(R.string.ui_step_dialer_title),
+                body = getString(R.string.ui_step_dialer_body),
+                action = getString(R.string.ui_set_default),
+                done = app.sims.isDialer(),
+                run = { requestDialerRole() },
+            ),
+            Step(
+                icon = Icons.Rounded.BatteryChargingFull,
+                title = getString(R.string.ui_step_battery_title),
+                body = getString(R.string.ui_step_battery_body),
+                action = getString(R.string.ui_allow),
+                done = pm.isIgnoringBatteryOptimizations(packageName),
+                run = {
+                    startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+                },
+            ),
+            *(if (Build.VERSION.SDK_INT >= 34) {
+                arrayOf(
+                    Step(
+                        icon = Icons.Rounded.Call,
+                        title = getString(R.string.step_full_screen),
+                        body = getString(R.string.help_full_screen),
+                        action = getString(R.string.ui_allow),
+                        done = getSystemService(NotificationManager::class.java).canUseFullScreenIntent(),
+                        run = {
+                            runCatching { startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName"))) }
+                        },
+                    ),
+                )
+            } else emptyArray()),
             audioStep,
-            Step(R.drawable.ic_ui_qr_code_2, getString(R.string.ui_step_pair_title), getString(R.string.ui_step_pair_body),
-                getString(R.string.ui_show_code), app.keys.isPaired) { startActivity(Intent(this, PairActivity::class.java)) },
+            Step(
+                icon = Icons.Rounded.QrCode2,
+                title = getString(R.string.ui_step_pair_title),
+                body = getString(R.string.ui_step_pair_body),
+                action = getString(R.string.ui_show_code),
+                done = app.keys.isPaired,
+                run = { startActivity(Intent(this, PairActivity::class.java)) },
+            ),
         )
     }
 
-    private var later: Boolean
-        get() = app.prefs.getBoolean(PREF_SETUP_LATER, false)
-        set(v) { app.prefs.edit().putBoolean(PREF_SETUP_LATER, v).apply() }
-
-    override fun build() {
+    @Composable
+    private fun MainScreen() {
+        if (tick < 0) return
         val steps = steps()
         val next = steps.indexOfFirst { !it.done }
-        if (next >= 0 && !later) setup(steps, next) else home(steps.count { !it.done })
-    }
-
-    private fun setup(steps: List<Step>, next: Int) {
-        // Settings from the first step: language and appearance before anything else.
-        topBar(getString(R.string.app_name), false,
-            R.drawable.ic_ui_dialpad to { startActivity(Intent(this, DialerActivity::class.java)) },
-            R.drawable.ic_ui_settings to { startActivity(Intent(this, SettingsActivity::class.java)) })
-        content.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            steps.forEachIndexed { i, s ->
-                addView(View(this@MainActivity).apply {
-                    background = shape(if (s.done) R.color.ok else if (i == next) R.color.accent else R.color.surface, 2)
-                }, LinearLayout.LayoutParams(0, dp(4), 1f).apply { if (i > 0) marginStart = dp(4) })
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colorResource(R.color.background))
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            color = colorResource(R.color.background),
+        ) {
+            if (next >= 0 && !later) {
+                SetupView(steps, next)
+            } else {
+                HomeView(steps.count { !it.done })
             }
-        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-        content.addView(muted(getString(R.string.ui_step_of, next + 1, steps.size)), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(24) })
-
-        val s = steps[next]
-        content.addView(iconCircle(s.icon, Tone.ACCENT, 56).apply { (layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(16) })
-        content.addView(text(s.title, 22f, medium = true))
-        content.addView(text(s.body, 14f, R.color.muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        s.extra?.let { content.addView(muted(it), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }) }
-        if (next == 1 && !app.sims.isDialer()) dialerRequestMessage?.let {
-            content.addView(text(getString(it), 12f, R.color.warn), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         }
-        // Without Wireless debugging (no Wi-Fi), TCP debugging from a computer does the same.
-        if (s.icon == R.drawable.ic_ui_wifi) content.addView(link(getString(R.string.ui_use_tcp)) { enableTcpAdb() },
-            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
-
-        spacer(24)
-        val list = card()
-        steps.forEachIndexed { i, st ->
-            row(list, if (st.done) R.drawable.ic_ui_check else st.icon,
-                if (st.done) Tone.OK else if (i == next) Tone.ACCENT else Tone.NEUTRAL, st.title,
-                end = if (i == next) value(getString(R.string.ui_now), Tone.ACCENT) else null)
-        }
-        content.addView(link(getString(R.string.ui_setup_guide)) { openWeb(SETUP_GUIDE) },
-            LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
-
-        primary(s.action) { s.run() }
-        secondary(getString(R.string.ui_later)) { later = true; render() }
     }
 
-    private fun home(left: Int) {
-        topBar(getString(R.string.app_name), false,
-            R.drawable.ic_ui_help to { startActivity(Intent(this, HelpActivity::class.java)) },
-            R.drawable.ic_ui_settings to { startActivity(Intent(this, SettingsActivity::class.java)) })
+    @Composable
+    private fun SetupView(steps: List<Step>, next: Int) {
+        val current = steps[next]
+        Column(modifier = Modifier.fillMaxSize()) {
+            SimTopBar(title = getString(R.string.app_name)) {
+                IconButton(onClick = { startActivity(Intent(this@MainActivity, DialerActivity::class.java)) }) {
+                    Icon(Icons.Rounded.Dialpad, contentDescription = getString(R.string.main_phone), tint = colorResource(R.color.muted))
+                }
+                IconButton(onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }) {
+                    Icon(Icons.Rounded.Settings, contentDescription = getString(R.string.ui_settings), tint = colorResource(R.color.muted))
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    steps.forEachIndexed { i, s ->
+                        val color = when {
+                            s.done -> colorResource(R.color.ok)
+                            i == next -> colorResource(R.color.accent)
+                            else -> colorResource(R.color.surface_elevated)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(color),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = getString(R.string.ui_step_of, next + 1, steps.size),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colorResource(R.color.muted),
+                )
+                Spacer(Modifier.height(20.dp))
 
+                SimCard(tone = UiTone.ACCENT) {
+                    SimIconBadge(icon = current.icon, tone = UiTone.ACCENT, size = 56.dp, iconSize = 28.dp)
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = current.title,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = colorResource(R.color.text),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = current.body,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colorResource(R.color.muted),
+                    )
+                    current.extra?.let {
+                        Spacer(Modifier.height(8.dp))
+                        Text(text = it, style = MaterialTheme.typography.bodySmall, color = colorResource(R.color.muted))
+                    }
+                    if (next == 1 && !app.sims.isDialer()) {
+                        dialerRequestMessage?.let { msg ->
+                            Spacer(Modifier.height(8.dp))
+                            Text(text = getString(msg), style = MaterialTheme.typography.bodySmall, color = colorResource(R.color.warn))
+                        }
+                    }
+                    if (current.isWifiStep) {
+                        Spacer(Modifier.height(6.dp))
+                        TextButton(
+                            onClick = { SharedActions.enableTcpAdb(this@MainActivity, app) { tick++ } },
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = getString(R.string.ui_use_tcp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colorResource(R.color.accent),
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+                SimCard {
+                    steps.forEachIndexed { i, st ->
+                        val tone = when {
+                            st.done -> UiTone.OK
+                            i == next -> UiTone.ACCENT
+                            else -> UiTone.NEUTRAL
+                        }
+                        SimRow(
+                            icon = if (st.done) Icons.Rounded.Check else st.icon,
+                            tone = tone,
+                            title = st.title,
+                            showDividerAbove = i > 0,
+                            trailing = if (i == next) {
+                                {
+                                    Text(
+                                        text = getString(R.string.ui_now),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colorResource(R.color.accent),
+                                    )
+                                }
+                            } else null,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TextButton(onClick = { SharedActions.openWeb(this@MainActivity, SharedActions.SETUP_GUIDE) }) {
+                        Text(getString(R.string.ui_setup_guide), color = colorResource(R.color.accent))
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                SimPrimaryButton(text = current.action, onClick = current.run)
+                SimSecondaryButton(text = getString(R.string.ui_later)) { later = true }
+            }
+        }
+    }
+
+    @Composable
+    private fun HomeView(left: Int) {
         val svc = LinkService.running
-        if (svc?.peripheral?.enabled == false) banner(R.drawable.ic_ui_bluetooth_disabled, getString(R.string.ui_bt_off_title),
-            getString(R.string.ui_bt_off_body), getString(R.string.ui_open_settings)) {
-            runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
-        }
-        if (wirelessSetupCompleted() && !wirelessDebuggingDone() && !tcpDebuggingOn()) {
-            banner(R.drawable.ic_ui_wifi, getString(R.string.step_adb), getString(R.string.adb_revoked),
-                getString(R.string.ui_pair_again)) { startWirelessDebuggingPairing() }
-        }
-        showProblems()
-        // The phone's own dial pad and recent calls, for when no client is near.
-        val phone = card()
-        row(phone, R.drawable.ic_ui_dialpad, Tone.ACCENT, getString(R.string.main_phone), getString(R.string.ui_main_phone_sub),
-            end = chevron()) { startActivity(Intent(this, DialerActivity::class.java)) }
-        if (left > 0) {
-            val c = card()
-            row(c, R.drawable.ic_ui_schedule, Tone.ACCENT, getString(R.string.ui_finish_setup),
-                resources.getQuantityString(R.plurals.ui_steps_left, left, left), end = chevron()) { later = false; render() }
-        }
-
-        // Status: the one thing to notice first.
         val conn = app.hub.conn
         val linked = conn?.isUp == true
-        val ready = linked && helperRunning()
-        val status = card()
-        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        top.addView(iconCircle(when { ready -> R.drawable.ic_ui_check_circle; linked -> R.drawable.ic_ui_link; else -> R.drawable.ic_ui_smartphone },
-            if (linked) Tone.OK else if (app.keys.isPaired) Tone.NEUTRAL else Tone.WARN, 48).apply {
-            (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(12)
-        })
-        val names = app.keys.centrals().filter { c -> app.hub.targets().any { it.peerKey.contentEquals(c.key) } }.joinToString { it.name }
-        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        texts.addView(text(getString(when {
-            ready -> R.string.ui_ready
-            linked -> R.string.ui_linked
-            app.keys.isPaired -> R.string.ui_waiting
-            else -> R.string.state_unpaired
-        }), 16f, medium = true))
-        texts.addView(muted(when {
-            linked -> getString(R.string.ui_linked_sub, names.ifEmpty { "–" }, conn!!.transport.label)
-            app.keys.isPaired -> getString(R.string.ui_waiting_sub)
-            else -> getString(R.string.ui_unpaired_sub)
-        }))
-        top.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
-        status.addView(top)
+        val helperUp = SharedActions.helperRunning(app)
+        val ready = linked && helperUp
+        val wifiEp = svc?.wifiPeripheral?.primaryEndpoint()
 
-        // Two numbers worth a glance: the paired devices and whether call audio works.
-        val tiles = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val count = app.keys.centrals().size
-        tiles.addView(tile(java.text.NumberFormat.getIntegerInstance().format(count), getString(R.string.ui_paired_devices), null) {
-            startActivity(Intent(this, PairActivity::class.java))
-        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
-        val audio = when {
-            app.hub.helper.audioLevel() == "unavailable" -> getString(R.string.ui_audio_none) to Tone.WARN
-            helperRunning() -> getString(R.string.ui_audio_working) to Tone.OK
-            else -> getString(R.string.ui_audio_stopped) to Tone.WARN
-        }
-        tiles.addView(tile(audio.first, getString(R.string.ui_call_audio), audio.second) {
-            startActivity(Intent(this, HelpActivity::class.java))
-        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6) })
-        content.addView(tiles, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-        thisPhone()
+        Column(modifier = Modifier.fillMaxSize()) {
+            SimTopBar(title = getString(R.string.app_name)) {
+                IconButton(onClick = { startActivity(Intent(this@MainActivity, HelpActivity::class.java)) }) {
+                    Icon(Icons.Rounded.HelpOutline, contentDescription = getString(R.string.ui_help), tint = colorResource(R.color.muted))
+                }
+                IconButton(onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }) {
+                    Icon(Icons.Rounded.Settings, contentDescription = getString(R.string.ui_settings), tint = colorResource(R.color.muted))
+                }
+            }
 
-        val more = card()
-        row(more, R.drawable.ic_ui_mic, Tone.NEUTRAL, getString(R.string.ui_mic_title), getString(when (app.hub.audio.mic) {
-            MicPath.Setting.MUTE -> R.string.ui_mic_muted
-            MicPath.Setting.OPEN -> R.string.ui_mic_open
-            else -> R.string.ui_mic_out
-        }), end = chevron()) { startActivity(Intent(this, SettingsActivity::class.java)) }
-        row(more, R.drawable.ic_ui_download, Tone.NEUTRAL, getString(R.string.ui_version, versionName()),
-            UpdateUi.status(this, updater) ?: getString(R.string.ui_updates_tap), end = chevron()) {
-            startActivity(Intent(this, SettingsActivity::class.java))
-        }
-        content.addView(muted(getString(R.string.ui_keep_charging)).apply {
-            textAlignment = View.TEXT_ALIGNMENT_CENTER; setPadding(dp(16), dp(8), dp(16), 0)
-        })
-        githubFooter()
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (svc?.peripheral?.enabled == false) {
+                    WarningCard(
+                        icon = Icons.Rounded.BluetoothDisabled,
+                        title = getString(R.string.ui_bt_off_title),
+                        body = getString(R.string.ui_bt_off_body),
+                        action = getString(R.string.ui_open_settings),
+                        onAction = { runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } },
+                    )
+                }
+                if (SharedActions.wirelessSetupCompleted(app) && !SharedActions.wirelessDebuggingDone(app) && !SharedActions.tcpDebuggingOn(app)) {
+                    WarningCard(
+                        icon = Icons.Rounded.Wifi,
+                        title = getString(R.string.step_adb),
+                        body = getString(R.string.adb_revoked),
+                        action = getString(R.string.ui_pair_again),
+                        onAction = { SharedActions.startWirelessDebuggingPairing(this@MainActivity) },
+                    )
+                }
+                for (p in SharedActions.audioProblems(this@MainActivity, app) { tick++ }) {
+                    val ic = when (p.key) {
+                        "needsWifi" -> Icons.Rounded.Wifi
+                        "unavailable", "blocked", "wifi" -> Icons.Rounded.MicOff
+                        else -> Icons.Rounded.WarningAmber
+                    }
+                    WarningCard(icon = ic, title = p.title, body = p.body, action = p.action, onAction = p.onAction)
+                }
 
-        primary(getString(if (app.keys.isPaired) R.string.ui_pair_another else R.string.ui_pair_iphone)) {
-            startActivity(Intent(this, PairActivity::class.java))
+                // Hero Connection Status Card
+                val heroTone = if (linked) UiTone.OK else if (app.keys.isPaired) UiTone.ACCENT else UiTone.WARN
+                val names = app.keys.centrals().filter { c -> app.hub.targets().any { it.peerKey.contentEquals(c.key) } }.joinToString { it.name }
+                val statusTitle = getString(
+                    when {
+                        ready -> R.string.ui_ready
+                        linked -> R.string.ui_linked
+                        app.keys.isPaired -> R.string.ui_waiting
+                        else -> R.string.state_unpaired
+                    },
+                )
+                val statusSub = when {
+                    linked -> getString(
+                        R.string.ui_linked_sub,
+                        names.ifEmpty { "–" },
+                        if (conn!!.transport.label == "wifi") getString(R.string.ui_transport_wifi) else conn.transport.label,
+                    )
+                    app.keys.isPaired -> getString(R.string.ui_waiting_sub)
+                    else -> getString(R.string.ui_unpaired_sub)
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    color = colorResource(R.color.surface),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, toneColor(heroTone).copy(alpha = if (linked) 0.45f else 0.25f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        toneColor(heroTone).copy(alpha = 0.14f),
+                                        colorResource(R.color.surface),
+                                    ),
+                                ),
+                            )
+                            .padding(18.dp),
+                    ) {
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                SimIconBadge(
+                                    icon = when {
+                                        ready -> Icons.Rounded.CheckCircle
+                                        linked -> Icons.Rounded.Link
+                                        else -> Icons.Rounded.Smartphone
+                                    },
+                                    tone = heroTone,
+                                    size = 48.dp,
+                                    iconSize = 24.dp,
+                                )
+                                Spacer(Modifier.width(14.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        PulsingStatusDot(active = linked || app.keys.isPaired, tone = heroTone)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = statusTitle,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = colorResource(R.color.text),
+                                        )
+                                    }
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        text = statusSub,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colorResource(R.color.muted),
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(14.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(colorResource(R.color.background).copy(alpha = 0.65f))
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Wifi,
+                                    contentDescription = null,
+                                    tint = if (wifiEp != null) colorResource(R.color.accent) else colorResource(R.color.muted),
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = if (wifiEp != null) getString(R.string.ui_hotspot_ready, wifiEp) else getString(R.string.ui_hotspot_waiting),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (wifiEp != null) colorResource(R.color.text) else colorResource(R.color.muted),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Two Metric Tiles: Paired Devices + Call Audio
+                val count = app.keys.centrals().size
+                val (audioLabel, audioTone) = when {
+                    app.hub.helper.audioLevel() == "unavailable" -> getString(R.string.ui_audio_none) to UiTone.WARN
+                    helperUp -> getString(R.string.ui_audio_working) to UiTone.OK
+                    else -> getString(R.string.ui_audio_stopped) to UiTone.WARN
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MetricTile(
+                        value = java.text.NumberFormat.getIntegerInstance().format(count),
+                        label = getString(R.string.ui_paired_devices),
+                        tone = null,
+                        modifier = Modifier.weight(1f),
+                    ) { startActivity(Intent(this@MainActivity, PairActivity::class.java)) }
+                    MetricTile(
+                        value = audioLabel,
+                        label = getString(R.string.ui_call_audio),
+                        tone = audioTone,
+                        modifier = Modifier.weight(1f),
+                    ) { startActivity(Intent(this@MainActivity, HelpActivity::class.java)) }
+                }
+
+                // Dialer & Finish Setup
+                SimCard(padding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
+                    SimRow(
+                        icon = Icons.Rounded.Dialpad,
+                        tone = UiTone.ACCENT,
+                        title = getString(R.string.main_phone),
+                        subtitle = getString(R.string.ui_main_phone_sub),
+                        trailing = { SimChevron() },
+                    ) { startActivity(Intent(this@MainActivity, DialerActivity::class.java)) }
+                    if (left > 0) {
+                        SimRow(
+                            icon = Icons.Rounded.Schedule,
+                            tone = UiTone.ACCENT,
+                            title = getString(R.string.ui_finish_setup),
+                            subtitle = pluralStringResource(R.plurals.ui_steps_left, left, left),
+                            showDividerAbove = true,
+                            trailing = { SimChevron() },
+                        ) { later = false }
+                    }
+                }
+
+                // SIMs & Battery Telemetry Card
+                ThisPhoneCard()
+
+                // Settings & Version Card
+                SimCard(padding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
+                    val micDesc = getString(
+                        when (app.hub.audio.mic) {
+                            MicPath.Setting.MUTE -> R.string.ui_mic_muted
+                            MicPath.Setting.OPEN -> R.string.ui_mic_open
+                            else -> R.string.ui_mic_out
+                        },
+                    )
+                    SimRow(
+                        icon = Icons.Rounded.Mic,
+                        tone = UiTone.NEUTRAL,
+                        title = getString(R.string.ui_mic_title),
+                        subtitle = micDesc,
+                        trailing = { SimChevron() },
+                    ) { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
+                    SimRow(
+                        icon = Icons.Rounded.Download,
+                        tone = UiTone.NEUTRAL,
+                        title = getString(R.string.ui_version, SharedActions.versionName(this@MainActivity)),
+                        subtitle = UpdateUi.status(this@MainActivity, updater) ?: getString(R.string.ui_updates_tap),
+                        showDividerAbove = true,
+                        trailing = { SimChevron() },
+                    ) { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
+                }
+
+                Text(
+                    text = getString(R.string.ui_keep_charging),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colorResource(R.color.muted),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
+                )
+
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TextButton(onClick = { SharedActions.openWeb(this@MainActivity, SharedActions.REPO) }) {
+                        Icon(Icons.Rounded.Code, contentDescription = null, tint = colorResource(R.color.muted), modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = getString(R.string.ui_footer_github, SharedActions.versionName(this@MainActivity)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colorResource(R.color.muted),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                SimPrimaryButton(
+                    text = getString(if (app.keys.isPaired) R.string.ui_pair_another else R.string.ui_pair_iphone),
+                ) { startActivity(Intent(this@MainActivity, PairActivity::class.java)) }
+            }
         }
     }
 
-    /**
-     * This phone at a glance, as the iPhone sees it: each SIM's network, type and signal, and the battery. The phone
-     * sits in a bag; this is how its owner checks it is still fit to carry the calls.
-     */
-    private fun thisPhone() {
-        val c = card()
-        header(c, getString(R.string.ui_this_phone))
-        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val cells = ArrayList<View>()
-        for (sim in app.sims.sims()) {
+    @Composable
+    private fun WarningCard(
+        icon: ImageVector,
+        title: String,
+        body: String?,
+        action: String?,
+        onAction: (() -> Unit)?,
+    ) {
+        SimCard(tone = UiTone.WARN) {
+            Row(verticalAlignment = Alignment.Top) {
+                Icon(icon, contentDescription = null, tint = colorResource(R.color.warn), modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colorResource(R.color.text))
+                    if (!body.isNullOrEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(body, style = MaterialTheme.typography.bodySmall, color = colorResource(R.color.muted))
+                    }
+                    if (action != null && onAction != null) {
+                        Spacer(Modifier.height(10.dp))
+                        SimChip(text = action, tone = UiTone.ACCENT, onClick = onAction)
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun MetricTile(
+        value: String,
+        label: String,
+        tone: UiTone?,
+        modifier: Modifier = Modifier,
+        onClick: () -> Unit,
+    ) {
+        Surface(
+            modifier = modifier
+                .clip(RoundedCornerShape(20.dp))
+                .clickable(onClick = onClick),
+            shape = RoundedCornerShape(20.dp),
+            color = colorResource(R.color.surface),
+            border = androidx.compose.foundation.BorderStroke(1.dp, colorResource(R.color.surface_border)),
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = if (tone != null) toneColor(tone) else colorResource(R.color.text),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(text = label, style = MaterialTheme.typography.bodySmall, color = colorResource(R.color.muted))
+            }
+        }
+    }
+
+    @Composable
+    private fun ThisPhoneCard() {
+        val sims = app.sims.sims()
+        val bat = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = bat?.let { it.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / maxOf(1, it.getIntExtra(BatteryManager.EXTRA_SCALE, 100)) } ?: 0
+        val plugged = (bat?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+
+        data class CellData(val label: String, val value: String, val detail: String, val tone: UiTone, val signal: Int?)
+
+        val cells = ArrayList<CellData>()
+        for (sim in sims) {
             val service = sim.optString("service", "in") == "in"
             val label = getString(R.string.ui_sim_n, sim.optInt("slot") + 1)
-            val sub = if (service) listOfNotNull(sim.optString("net").takeIf { it.isNotEmpty() }).joinToString() else getString(R.string.ui_no_service)
-            cells += cell(label, sim.optString("carrier").ifEmpty { sim.optString("name") }, sub, if (service) Tone.OK else Tone.WARN,
-                if (service) sim.optInt("signal") else null)
+            val sub = if (service) sim.optString("net") else getString(R.string.ui_no_service)
+            cells += CellData(
+                label = label,
+                value = sim.optString("carrier").ifEmpty { sim.optString("name") },
+                detail = sub,
+                tone = if (service) UiTone.OK else UiTone.WARN,
+                signal = if (service) sim.optInt("signal") else null,
+            )
         }
-        val bat = registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
-        val level = bat?.let { it.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, 0) * 100 / maxOf(1, it.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100)) } ?: 0
-        val plugged = (bat?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
-        cells += cell(getString(R.string.ui_battery), java.text.NumberFormat.getPercentInstance().format(level / 100.0),
-            getString(if (plugged) R.string.ui_charging else R.string.ui_not_charging), if (plugged || level > 30) Tone.OK else Tone.WARN, null)
-        cells.chunked(2).forEach { pair ->
-            grid.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                pair.forEachIndexed { i, v -> addView(v, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i > 0) marginStart = dp(8) }) }
-                if (pair.size == 1) addView(View(this@MainActivity), LinearLayout.LayoutParams(0, 0, 1f).apply { marginStart = dp(8) })
-            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        }
-        c.addView(grid, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
-    }
+        cells += CellData(
+            label = getString(R.string.ui_battery),
+            value = java.text.NumberFormat.getPercentInstance().format(level / 100.0),
+            detail = getString(if (plugged) R.string.ui_charging else R.string.ui_not_charging),
+            tone = if (plugged || level > 30) UiTone.OK else UiTone.WARN,
+            signal = null,
+        )
 
-    /** One SIM or the battery: a dot and a small label, the value large, a detail under it, and signal bars for a SIM. */
-    private fun cell(label: String, valueText: String, detail: String, tone: Tone, signal: Int?) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(12), dp(12), dp(12))
-        background = shape(R.color.background, 16)
-        val head = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(View(this@MainActivity).apply {
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(col(if (tone == Tone.OK) R.color.ok else R.color.warn))
+        SimCard {
+            SimSectionHeader(getString(R.string.ui_this_phone))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                cells.chunked(2).forEach { pair ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { cell ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(colorResource(R.color.background))
+                                    .border(1.dp, colorResource(R.color.surface_border), RoundedCornerShape(16.dp))
+                                    .padding(12.dp),
+                            ) {
+                                Column {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(toneColor(cell.tone)),
+                                        )
+                                        Spacer(Modifier.width(7.dp))
+                                        Text(
+                                            text = cell.label,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colorResource(R.color.muted),
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        if (cell.signal != null) {
+                                            SignalBars(cell.signal)
+                                        } else {
+                                            Icon(
+                                                imageVector = if (plugged) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd,
+                                                contentDescription = null,
+                                                tint = toneColor(cell.tone),
+                                                modifier = Modifier.size(15.dp),
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.height(5.dp))
+                                    Text(
+                                        text = cell.value,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colorResource(R.color.text),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (cell.detail.isNotEmpty()) {
+                                        Text(
+                                            text = cell.detail,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colorResource(R.color.muted),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (pair.size == 1) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
             }
-        }, LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(8) })
-        head.addView(muted(label), LinearLayout.LayoutParams(0, -2, 1f))
-        if (signal != null) head.addView(bars(signal))
-        addView(head)
-        addView(text(valueText, 16f, medium = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
-        if (detail.isNotEmpty()) addView(muted(detail))
+        }
     }
 
-    /** Four signal bars, the first [level] (0–4) filled. */
-    private fun bars(level: Int) = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM
-        layoutDirection = View.LAYOUT_DIRECTION_LTR
-        contentDescription = "$level/4"
-        for (i in 1..4) addView(View(this@MainActivity).apply {
-            background = shape(if (i <= level) R.color.ok else R.color.muted, 1, if (i <= level) 255 else 80)
-        }, LinearLayout.LayoutParams(dp(3), dp(3 + i * 3)).apply { if (i > 1) marginStart = dp(2) })
+    @Composable
+    private fun SignalBars(level: Int) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                modifier = Modifier.semantics { contentDescription = "$level/4" },
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                for (i in 1..4) {
+                    val active = i <= level
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .height((3 + i * 3).dp)
+                            .clip(RoundedCornerShape(1.dp))
+                            .background(
+                                if (active) colorResource(R.color.ok) else colorResource(R.color.muted).copy(alpha = 0.3f),
+                            ),
+                    )
+                }
+            }
+        }
     }
 
-    /** A card with a large value over a small label: the value is what matters. */
-    private fun tile(valueText: String, label: String, tone: Tone?, onClick: () -> Unit) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(12))
-        background = shape(R.color.surface, 20)
-        foreground = obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground)).let { a -> a.getDrawable(0).also { a.recycle() } }
-        addView(text(valueText, 22f, when (tone) { Tone.OK -> R.color.ok; Tone.WARN -> R.color.warn; else -> R.color.text }, medium = true))
-        addView(muted(label))
-        setOnClickListener { onClick() }
-    }
-
-    // ------------------------------------------------------------------ default phone app
-
-    @Suppress("DEPRECATION") // The platform role and legacy Telecom APIs both return an Activity result.
+    @Suppress("DEPRECATION")
     private fun requestDialerRole() {
         try {
             val intent = if (Build.VERSION.SDK_INT >= 29) {
@@ -308,7 +858,7 @@ class MainActivity : Screen() {
                 if (roles == null || !roles.isRoleAvailable(RoleManager.ROLE_DIALER)) {
                     dialerRequestMessage = R.string.dialer_role_unavailable
                     Log.w("Tether", "Default dialer role unavailable on SDK ${Build.VERSION.SDK_INT}")
-                    render()
+                    tick++
                     return
                 }
                 roles.createRequestRoleIntent(RoleManager.ROLE_DIALER)
@@ -328,7 +878,7 @@ class MainActivity : Screen() {
     private fun dialerRequestUnavailable(e: RuntimeException) {
         Log.w("Tether", "Could not open default dialer request", e)
         dialerRequestMessage = R.string.dialer_role_request_failed
-        render()
+        tick++
     }
 
     @Deprecated("The platform role request uses the Activity result API.")
@@ -338,7 +888,7 @@ class MainActivity : Screen() {
         val held = app.sims.isDialer()
         Log.i("Tether", "Default dialer request: result=$resultCode held=$held sdk=${Build.VERSION.SDK_INT}")
         dialerRequestMessage = dialerRoleMessage(held, resultCode)
-        render()
+        tick++
         if (held) app.hub.refresh()
     }
 

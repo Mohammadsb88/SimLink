@@ -86,8 +86,13 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
     @Synchronized fun ensureConnected(): Boolean {
         if (isConnected) return true
         val prefs = (ctx as? TetherApp)?.prefs
-        val legacy = prefs?.getBoolean(PREF_LEGACY, false) ?: false
         val port = prefs?.getInt(PREF_LEGACY_PORT, ConnectOrder.DEFAULT_LEGACY_PORT) ?: ConnectOrder.DEFAULT_LEGACY_PORT
+        var legacy = prefs?.getBoolean(PREF_LEGACY, false) ?: false
+        if (!legacy && !onWifi(ctx) && tcpLoopbackReachable(port)) {
+            legacy = true
+            prefs?.edit()?.putBoolean(PREF_LEGACY, true)?.apply()
+            Log.i(TAG, "hotspot mode: auto-detected TCP adb on 127.0.0.1:$port")
+        }
         val how = connectInOrder(object : AdbEndpoints {
             override fun connectTls(): Boolean = try {
                 autoConnect(ctx, 10_000).also { connected ->
@@ -143,6 +148,28 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
         @Volatile private var instance: Adb? = null
         fun get(ctx: Context): Adb = instance ?: synchronized(this) {
             instance ?: Adb(ctx.applicationContext).also { instance = it }
+        }
+
+        @Volatile private var lastTcpReachable: Boolean? = null
+        @Volatile private var lastTcpCheckedAt = 0L
+
+        /** Fast loopback probe (`127.0.0.1:port`) so hotspot phones with `adb tcpip` active connect automatically. */
+        fun tcpLoopbackReachable(port: Int = ConnectOrder.DEFAULT_LEGACY_PORT): Boolean {
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return lastTcpReachable == true
+            val now = android.os.SystemClock.elapsedRealtime()
+            val cached = lastTcpReachable
+            if (cached != null && now - lastTcpCheckedAt < 5_000L) return cached
+            val ok = try {
+                java.net.Socket().use { s ->
+                    s.connect(java.net.InetSocketAddress("127.0.0.1", port), 150)
+                    true
+                }
+            } catch (_: Throwable) {
+                false
+            }
+            lastTcpReachable = ok
+            lastTcpCheckedAt = now
+            return ok
         }
 
         /** Drops the current connection (it may be hung on a restarted adbd); the next get() starts fresh. */

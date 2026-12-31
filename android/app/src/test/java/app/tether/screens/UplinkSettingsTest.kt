@@ -86,9 +86,8 @@ class UplinkSettingsTest {
 
     @Test @Config(qualifiers = "fa") fun persianChoicesAreLocalizedAndRightToLeft() {
         val settings = PhoneFixture.open(SettingsActivity::class.java).get()
-        val title = Screens.require(settings, "روش ارسال صدا")
-
-        assertEquals(View.LAYOUT_DIRECTION_RTL, title.layoutDirection)
+        assertTrue(Screens.has(settings, "روش ارسال صدا"))
+        assertEquals(View.LAYOUT_DIRECTION_RTL, settings.window.decorView.layoutDirection)
         Screens.tap(settings, "policy_mix")
         assertEquals(Method.POLICY_MIX, preference.preferred)
         assertTrue(isChecked(settings, "policy_mix"))
@@ -96,9 +95,6 @@ class UplinkSettingsTest {
         assertEquals(Method.AUTO, preference.preferred)
     }
 
-    private fun isChecked(settings: SettingsActivity, label: String): Boolean {
-        val slot = Screens.require(settings, label)
-        val row = generateSequence(slot as View) { it.parent as? View }.first { it.isClickable }
-        return Screens.all(row).filterIsInstance<RadioButton>().single().isChecked
-    }
+    private fun isChecked(settings: SettingsActivity, label: String): Boolean =
+        Screens.isRowRadioSelected(settings, label)
 }

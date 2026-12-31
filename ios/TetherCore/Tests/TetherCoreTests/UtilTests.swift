@@ -35,6 +35,17 @@ final class UtilTests: XCTestCase {
         XCTAssertFalse(PairingCode.isPairLink("tether://dial?number=1"))
         XCTAssertNil(PairingCode.parse("tether://pair?c=" + body + ".x"))
         XCTAssertNil(PairingCode.parse("tether://pair"))
+
+        let withWifi = PairingCode(peripheralKey: c.peripheralKey, token: c.token, deviceName: c.deviceName, wifiHint: "10.135.215.35:47820")
+        let parsedWifi = PairingCode.parse(withWifi.link)
+        XCTAssertEqual(parsedWifi?.wifiHint, "10.135.215.35:47820")
+        XCTAssertEqual(parsedWifi?.deviceName, c.deviceName)
+        #if canImport(Network) && canImport(CoreBluetooth)
+        XCTAssertEqual(WifiEndpoints.parse("10.135.215.35:47820")?.host, "10.135.215.35")
+        XCTAssertEqual(WifiEndpoints.parse("10.135.215.35:47820")?.port, 47820)
+        XCTAssertEqual(WifiEndpoints.parse("192.168.43.1")?.port, WifiEndpoints.defaultPort)
+        XCTAssertNil(WifiEndpoints.parse(""))
+        #endif
     }
 
     func testPairingCodeRejectsDamage() {
