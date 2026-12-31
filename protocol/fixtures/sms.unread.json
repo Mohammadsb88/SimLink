@@ -1,0 +1,19 @@
+{
+  "t": "sms.unread",
+  "dir": "both",
+  "variants": {
+    "request": {"thread": 7, "ids": [120], "all": false},
+    "full": {
+      "ids": [
+        118,
+        120
+      ],
+      "all": true
+    },
+    "old": {
+      "ids": [
+        120
+      ]
+    }
+  }
+}
