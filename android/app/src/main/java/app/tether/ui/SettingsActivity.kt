@@ -277,6 +277,8 @@ class SettingsActivity : ComponentActivity() {
             val h = app.hub.audio.helperStatus()
             val autoFailed = mic == MicPath.Setting.AUTO && (
                 Build.VERSION.SDK_INT < 33 ||
+                    CallAudio.hasSamsungCallMute ||
+                    CallAudio.silence == CallAudio.Silence.MEDIATEK ||
                     app.hub.audio.redirectMemory().let { m ->
                         m[MicPath.Redirect.CALL_REDIRECT]?.usable == false &&
                             (m[MicPath.Redirect.CALL_SCREENING]?.usable ?: false) == false

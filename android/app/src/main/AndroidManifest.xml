@@ -31,7 +31,11 @@
     <uses-permission android:name="android.permission.READ_PHONE_NUMBERS" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <uses-permission android:name="android.permission.CALL_COMPANION_APP" />
     <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+    <uses-permission
+        android:name="android.permission.MANAGE_ONGOING_CALLS"
+        tools:ignore="ProtectedPermissions" />
 
     <!-- In-app ADB over Wireless debugging (loopback) and mDNS port discovery. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -125,6 +129,17 @@
             </intent-filter>
         </service>
 
+        <!-- Companion call service: binds on ROMs that allow CALL_COMPANION_APP without replacing the default dialer. -->
+        <service
+            android:name=".telecom.TetherCompanionInCallService"
+            android:exported="true"
+            android:permission="android.permission.BIND_INCALL_SERVICE">
+            <meta-data android:name="android.telecom.IN_CALL_SERVICE_COMPANION" android:value="true" />
+            <intent-filter>
+                <action android:name="android.telecom.InCallService" />
+            </intent-filter>
+        </service>
+
         <!-- Blocked callers: Telecom asks the default phone app before a call rings (see Blocking.kt). -->
         <service
             android:name=".telecom.TetherScreeningService"
@@ -152,6 +167,14 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".telecom.CallStateReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PHONE_STATE" />
             </intent-filter>
         </receiver>
 

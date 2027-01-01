@@ -1,6 +1,6 @@
 /* Persian (فارسی). Layout mirrors automatically (RTL). */
 "All" = "همه";
-"Allow Bluetooth for Tether in Settings" = "در تنظیمات، بلوتوث را برای تتر مجاز کنید";
+"Allow Bluetooth for Neda in Settings" = "در تنظیمات، بلوتوث را برای ندا مجاز کنید";
 "Android phone silent" = "گوشی اندروید بی‌صدا";
 "Audio helper" = "دستیار صدا";
 "Battery" = "باتری";
@@ -44,7 +44,7 @@
 "Off" = "خاموش";
 "On" = "روشن";
 "On the Android phone, open Tether and tap Pair iPhone, then scan the code. Calls, messages, contacts and call history stay between the two phones; there is no server." = "روی گوشی اندروید تتر را باز کنید و «جفت کردن آیفون» را بزنید، سپس کد را اسکن کنید. تماس‌ها، پیام‌ها، مخاطبین و سابقه تماس فقط بین دو گوشی می‌ماند؛ هیچ سروری در کار نیست.";
-"Open Tether on the Android phone and check that Bluetooth is enabled on both devices." = "تتر را روی گوشی اندرویدی باز کنید و مطمئن شوید بلوتوث هر دو دستگاه روشن است.";
+"Open Phone on the Android phone and check that Bluetooth is enabled on both devices." = "برنامه تلفن را روی گوشی اندرویدی باز کنید و مطمئن شوید بلوتوث هر دو دستگاه روشن است.";
 "Other" = "سایر";
 "Pair" = "جفت کردن";
 "Pair again" = "جفت کردن دوباره";
@@ -101,7 +101,7 @@
 "Touch to return to call" = "برای بازگشت به تماس لمس کنید";
 "Message too long" = "پیام خیلی طولانی است";
 "Will send when the Android phone is back in reach" = "وقتی گوشی اندروید در دسترس باشد ارسال می‌شود";
-"Tether keeps the link in the background and when the screen is locked. Swiping Tether away in the app switcher stops it until you open it again: iOS does not relaunch a force-quit app for Bluetooth." = "تتر در پس‌زمینه و هنگام قفل بودن صفحه هم وصل می‌ماند. اگر تتر را در فهرست برنامه‌ها با کشیدن ببندید، تا باز کردن دوباره متوقف می‌شود: iOS برنامه‌ای را که به‌اجبار بسته شده برای بلوتوث دوباره اجرا نمی‌کند.";
+"Neda keeps the link in the background and when the screen is locked. Swiping Neda away in the app switcher stops it until you open it again: iOS does not relaunch a force-quit app for Bluetooth." = "ندا در پس‌زمینه و هنگام قفل بودن صفحه هم وصل می‌ماند. اگر ندا را در فهرست برنامه‌ها با کشیدن ببندید، تا باز کردن دوباره متوقف می‌شود: iOS برنامه‌ای را که به‌اجبار بسته شده برای بلوتوث دوباره اجرا نمی‌کند.";
 "Text Message · SMS" = "پیامک";
 "Not Delivered" = "تحویل نشد";
 "Sending…" = "در حال ارسال…";
@@ -263,12 +263,12 @@
 "Set up" = "راه‌اندازی";
 "Connect your Android phone" = "گوشی اندرویدی‌تان را وصل کنید";
 "Use your Android SIM for calls and texts on this device." = "با سیم‌کارت گوشی اندرویدی، از همین دستگاه تماس بگیرید و پیامک بفرستید.";
-"Set up Tether on Android" = "راه‌اندازی تتر در اندروید";
-"On the phone with the SIM, install Tether and complete its setup." = "تتر را روی گوشی سیم‌کارت‌دار نصب کنید و مراحل راه‌اندازی را انجام دهید.";
+"Set up Phone on Android" = "راه‌اندازی تلفن در اندروید";
+"On the phone with the SIM, install Phone and complete its setup." = "برنامه تلفن را روی گوشی سیم‌کارت‌دار نصب کنید و مراحل راه‌اندازی را انجام دهید.";
 "Show the pairing code" = "نمایش کد جفت‌سازی";
-"In Tether on Android, tap Pair iPhone. The QR code is available for five minutes." = "در تترِ گوشی اندرویدی، «جفت کردن آیفون» را بزنید. کد QR تا پنج دقیقه معتبر است.";
+"In Phone on Android, tap Pair iPhone. The QR code is available for five minutes." = "در برنامه تلفنِ گوشی اندرویدی، «جفت کردن آیفون» را بزنید. کد QR تا پنج دقیقه معتبر است.";
 "Scan with this device" = "اسکن با همین دستگاه";
-"Keep both phones nearby. Scan it here, or point this iPhone's Camera at it and tap Open in Cellular. You can also enter the code manually from the scanner." = "دو گوشی را نزدیک هم نگه دارید. کد را همین‌جا اسکن کنید، یا دوربین آیفون را روی آن بگیرید و Open in Cellular را بزنید. در صفحهٔ اسکن می‌توانید کد را دستی هم وارد کنید.";
+"Keep both phones nearby. Scan it here, or point this iPhone's Camera at it and tap Open in Neda. You can also enter the code manually from the scanner." = "دو گوشی را نزدیک هم نگه دارید. کد را همین‌جا اسکن کنید، یا دوربین آیفون را روی آن بگیرید و Open in Neda را بزنید. در صفحهٔ اسکن می‌توانید کد را دستی هم وارد کنید.";
 "Turn on Bluetooth in Settings on this device before pairing." = "پیش از جفت‌سازی، بلوتوث را در تنظیمات این دستگاه روشن کنید.";
 "Scan Pairing Code" = "اسکن کد جفت‌سازی";
 "Calls and texts stay on your devices and travel over an encrypted Bluetooth link." = "تماس‌ها و پیامک‌ها در دستگاه‌های شما می‌مانند و از طریق بلوتوث رمزنگاری‌شده منتقل می‌شوند.";
@@ -360,7 +360,7 @@
 "Call setup" = "وضعیت تماس";
 "Reconnect to the SIM phone to check call setup." = "برای بررسی وضعیت تماس، دوباره به گوشی سیم‌کارت‌دار وصل شوید.";
 "Waiting for call setup from the SIM phone." = "در انتظار دریافت وضعیت تماس از گوشی سیم‌کارت‌دار.";
-"Set Tether as the default phone app on the SIM phone before testing." = "پیش از آزمایش، تتر را به‌عنوان برنامهٔ تلفن پیش‌فرض گوشی سیم‌کارت‌دار انتخاب کنید.";
+"Set Phone as the default phone app on the SIM phone for full call controls (hold, DTMF)." = "برای کنترل کامل تماس‌ها (انتظار، صفحه‌کلید)، تلفن را به‌عنوان برنامهٔ پیش‌فرض گوشی سیم‌کارت‌دار انتخاب کنید.";
 "You can control calls here. Call audio stays on the SIM phone." = "می‌توانید تماس را از این دستگاه کنترل کنید. صدا و میکروفن تماس روی گوشی سیم‌کارت‌دار می‌مانند.";
 "Connect the SIM phone to Wi-Fi to start the audio helper." = "برای راه‌اندازی ابزار کمکی صدا، گوشی سیم‌کارت‌دار را به وای‌فای وصل کنید.";
 "Start the audio helper on the SIM phone to test call audio here." = "برای آزمایش صدای تماس روی این دستگاه، ابزار کمکی صدا را روی گوشی سیم‌کارت‌دار راه‌اندازی کنید.";
@@ -394,7 +394,7 @@
 "%@ battery at %d%%" = "باتری %@ به %d%% رسید";
 
 "Ringing…" = "در حال زنگ خوردن…";
-"Refresh Cellular in your installation app before the signature expires tomorrow." = "پیش از انقضای امضا در روز آینده، موبایل را با برنامه‌ای که برای نصب استفاده کردید تازه‌سازی کنید.";
+"Refresh Neda in your installation app before the signature expires tomorrow." = "پیش از انقضای امضا در روز آینده، ندا را با برنامه‌ای که برای نصب استفاده کردید تازه‌سازی کنید.";
 "Muted messages" = "پیام‌های بی‌صدا";
 "Blocked messages" = "پیام‌های مسدودشده";
 "Hotspot HD Audio" = "صدای HD هات‌اسپات";

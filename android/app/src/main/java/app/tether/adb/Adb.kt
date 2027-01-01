@@ -235,6 +235,10 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
             sb.append(allowSmsWrite(ctx))
             // Scheduled texts on time: exact alarms ("Alarms & reminders", off by default from Android 14).
             sb.append(allowExactAlarms(ctx))
+            if (Build.VERSION.SDK_INT >= 31) {
+                runCatching { sb.append(adb.shell("appops set $pkg MANAGE_ONGOING_CALLS allow 2>&1")) }
+            }
+            runCatching { sb.append(adb.shell("appops set $pkg SYSTEM_ALERT_WINDOW allow 2>&1")) }
             return sb.toString()
         }
 

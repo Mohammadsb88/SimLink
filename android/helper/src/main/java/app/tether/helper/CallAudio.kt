@@ -383,8 +383,13 @@ object CallAudio {
             private val ts = android.media.AudioTimestamp()
             /** In the call-forwarding mode the timestamp runs slow (CallForward.trustsTimestamp): the play head counts there. */
             private val trustTs = CallForward.trustsTimestamp(method)
-            @Synchronized override fun playedFrames(): Long = if (!trustTs) orElse(-1L) { track.playbackHeadPosition.toLong() and 0xffffffffL }
-                else if (!orFalse { track.getTimestamp(ts) }) -1 else ts.framePosition + (System.nanoTime() - ts.nanoTime) * track.sampleRate / 1_000_000_000L
+            @Synchronized override fun playedFrames(): Long {
+                if (!trustTs) return orElse(-1L) { track.playbackHeadPosition.toLong() and 0xffffffffL }
+                if (orFalse { track.getTimestamp(ts) }) {
+                    return ts.framePosition + (System.nanoTime() - ts.nanoTime) * track.sampleRate / 1_000_000_000L
+                }
+                return orElse(-1L) { track.playbackHeadPosition.toLong() and 0xffffffffL }.takeIf { it > 0 } ?: -1L
+            }
             @Volatile private var writes = 0
             @Volatile private var timed = false
             override fun pendingFrames(): Int {
@@ -905,9 +910,11 @@ object CallAudio {
         val verdicts = JSONObject()
         val callMode = audioMode()
         val samsung = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
-        val ladder = if (Build.VERSION.SDK_INT >= FULL_SDK_AUDIO && !samsung) MicPath.Redirect.ladder(callMode, screeningSupported()) else emptyList()
+        val mediatek = silence == Silence.MEDIATEK
+        val ladder = if (Build.VERSION.SDK_INT >= FULL_SDK_AUDIO && !samsung && !mediatek) MicPath.Redirect.ladder(callMode, screeningSupported()) else emptyList()
         if (ladder.isEmpty()) rows.put(JSONObject().put("name", "mic:redirect").put("ok", false).put("note", when {
             samsung -> "not tried on Samsung phones (redirect modes silenced the call's audio on the ones tested, issue #13)"
+            mediatek -> "not tried on MediaTek phones (redirect modes stall call audio; uses vendor mic key instead)"
             Build.VERSION.SDK_INT < FULL_SDK_AUDIO -> "needs Android 13"
             else -> "not in a call's audio mode (${MicPath.Mode.name(callMode)})"
         }))

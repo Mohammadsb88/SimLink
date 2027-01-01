@@ -36,6 +36,12 @@ class MicPathTest {
             MicPath.noRedirectWhy(34, "intercept", Mode.IN_CALL, emptyMap(), samsung = true))
     }
 
+    @Test fun neverOnMediatek() {
+        assertNull(MicPath.choose(34, Setting.AUTO, Mode.IN_CALL, "intercept", true, emptyMap(), mediatek = true))
+        assertEquals("no redirect mode on MediaTek phones (it stalled their call audio)",
+            MicPath.noRedirectWhy(34, "intercept", Mode.IN_CALL, emptyMap(), mediatek = true))
+    }
+
     @Test fun aPstnCallGetsCallRedirectByDefault() {
         assertEquals(Redirect.CALL_REDIRECT, choose())
         assertEquals(Redirect.COMMUNICATION_REDIRECT, choose(mode = Mode.IN_COMMUNICATION))

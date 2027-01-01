@@ -21,6 +21,7 @@ import android.util.Log
 import app.tether.R
 import app.tether.TetherApp
 import app.tether.adb.Adb
+import app.tether.telecom.CallRegistry
 import app.tether.telecom.TestConnectionService
 import app.tether.ui.MainActivity
 import org.json.JSONObject
@@ -57,6 +58,7 @@ class LinkService : Service() {
         runCatching { registerReceiver(usbReceiver, IntentFilter(Adb.USB_STATE)) }
         watchWifi()
         runCatching { TestConnectionService.register(this) }
+        runCatching { CallRegistry.startFallbackTracker(this) }
     }
 
     /**
@@ -99,6 +101,7 @@ class LinkService : Service() {
         runCatching { unregisterReceiver(usbReceiver) }
         runCatching { unregisterReceiver(aclReceiver) }
         LinkLog.add("service stopped")
+        runCatching { CallRegistry.stopFallbackTracker(this) }
         ble?.stop()
         wifi?.stop()
         super.onDestroy()

@@ -260,9 +260,10 @@ class Hub(private val app: TetherApp) : ConnectionListener {
         app.keys.central(c.peerKey)?.let { c.name = it.name; c.kind = it.kind }
         clientCodecs.known(peerHex(c))?.let { c.codecs = it }
         val olds = conns.filter { it !== c && it.peerKey.contentEquals(c.peerKey) }
-        // Keep a live Wi-Fi Hotspot session ahead of a duplicate BLE reconnect unless the new link is also Wi-Fi.
+        // Keep a freshly active Wi-Fi Hotspot session ahead of a duplicate BLE reconnect, but allow BLE to take over
+        // if the Wi-Fi socket has gone quiet (>3 s without traffic, e.g. iOS suspended Wi-Fi).
         val liveWifi = olds.firstOrNull { it.isUp && it.transport.label == "wifi" }
-        if (liveWifi != null && c.transport.label != "wifi") {
+        if (liveWifi != null && c.transport.label != "wifi" && SystemClock.elapsedRealtime() - liveWifi.lastRx < 3_000L) {
             LinkLog.add("kept existing wifi session over duplicate ${c.transport.label}")
             c.close("replaced by active wifi link")
             return
@@ -328,6 +329,7 @@ class Hub(private val app: TetherApp) : ConnectionListener {
                 }
             }
             if (!app.keys.isPaired) { LinkService.running?.peripheral?.dropKeepers(); app.prefs.edit().remove("central_bt_address").apply() }
+            if (c.transport.label == "wifi" && conns.none { it.isUp }) pulseBurst()
             audioCtl.execute { audio.reconcile() }
         }
         refresh()
@@ -897,7 +899,8 @@ class Hub(private val app: TetherApp) : ConnectionListener {
         val p = LinkService.running?.peripheral ?: return
         if (!app.keys.isPaired) { p.dropKeepers(); return }
         val addr = app.prefs.getString("central_bt_address", null) ?: return
-        if (!LinkPolicy.pulseLeLink(paired = true, sessionUp = conns.any { it.isUp && it.transport.address == addr }, linkOpen = false)) return
+        val iphoneUp = conns.any { it.isUp && (it.transport.address == addr || (it.transport.label == "wifi" && it.kind == "iphone")) }
+        if (!LinkPolicy.pulseLeLink(paired = true, sessionUp = iphoneUp, linkOpen = false)) return
         p.pulseLe(addr)
     }
 
@@ -945,10 +948,13 @@ class Hub(private val app: TetherApp) : ConnectionListener {
         if (app.prefs.getBoolean("adb_paired", false) || CallRegistry.wantsAudio()) helper.kick()
     }
 
-    /** GATT notification on the wake characteristic: reliably wakes a suspended iPhone app. */
-    fun wake(c: Connection): String =
-        if (c.transport.label !in setOf("l2cap", "gatt")) "not ble"
-        else LinkService.running?.peripheral?.wake(c.transport.address) ?: "no peripheral"
+    /** GATT notification on the wake characteristic: reliably wakes a suspended iPhone app (also alongside Wi-Fi). */
+    fun wake(c: Connection): String {
+        val p = LinkService.running?.peripheral ?: return "no peripheral"
+        if (c.transport.label in setOf("l2cap", "gatt")) return p.wake(c.transport.address)
+        val bt = app.prefs.getString("central_bt_address", null) ?: return p.wakeUnlinked()
+        return p.wake(bt)
+    }
 
     /**
      * Call info as one client sees it. `elsewhere` = the call's audio is on another client (it was answered
@@ -976,12 +982,19 @@ class Hub(private val app: TetherApp) : ConnectionListener {
             // Every call change wakes a suspended iPhone app (answered on the Android phone or elsewhere: stop ringing now).
             wake(c)
         }
+        if (to.isEmpty() && info.state == "ringing" && app.keys.isPaired) {
+            // No live session right now: wake GATT / pulse LE immediately so iOS wakes up in time to ring.
+            bg {
+                LinkService.running?.peripheral?.wakeUnlinked()
+                lePulse()
+            }
+        }
         // Fast link from the first ring / dial, not from audio start: the switch to a 15 ms interval takes ~1.7 s, and
         // starting the call on the idle interval (45 ms, latency 5) made its first seconds bursty (gaps up to 77 ms
         // concealed on the iPhone, measured 2026-11-22). A call that ends without audio goes back to balanced here.
         // A call is starting: never let a call-forwarding mode left on silence it.
         if (info.state in setOf("ringing", "dialing", "connecting")) audio.restoreCallFwdIfNeeded()
-        val anyCall = CallRegistry.active().isNotEmpty()
+        val anyCall = CallRegistry.hasAnyCall()
         if (info.state in setOf("ringing", "connecting", "dialing") || (info.state == "ended" && !anyCall && audio.target == null))
             for (c in to) if (c.transport.label in setOf("l2cap", "gatt")) LinkService.running?.peripheral?.tune(c.transport.address, high = info.state != "ended")
         audioCtl.execute { audio.reconcile() }
@@ -1343,7 +1356,7 @@ class Hub(private val app: TetherApp) : ConnectionListener {
 
         /** Status `helper.noCallAudio` (HelperLife.noCallAudio); [why]: `helper.why`. */
         private fun noCallAudio(why: String?): String? =
-            HelperLife.noCallAudio(CallRegistry.active().isNotEmpty(), helper.connected, why, helper.audioLevel(),
+            HelperLife.noCallAudio(CallRegistry.hasAnyCall(), helper.connected, why, helper.audioLevel(),
                 app.prefs.getBoolean("adb_paired", false))
 
         /** What clients and the phone's notification were last told (see [checkNoCallAudio]). */
@@ -1356,7 +1369,7 @@ class Hub(private val app: TetherApp) : ConnectionListener {
          * debugging on.
          */
         fun checkNoCallAudio() {
-            if (noCallAudioSaid == null && CallRegistry.active().isEmpty()) return
+            if (noCallAudioSaid == null && !CallRegistry.hasAnyCall()) return
             val now = noCallAudio(helper.cannotStart())?.takeIf { targets().isNotEmpty() }
             if (now == noCallAudioSaid) return
             noCallAudioSaid = now
@@ -1433,7 +1446,7 @@ class Hub(private val app: TetherApp) : ConnectionListener {
 
         fun onHelperDiag(o: JSONObject) {
             val info = helper.lastInfo
-            val context = JSONObject().put("bridged", running).put("calls", CallRegistry.active().size)
+            val context = JSONObject().put("bridged", running).put("calls", CallRegistry.anyCallCount())
                 .put("capture", info?.optString("capture") ?: "–").put("inject", info?.optString("inject") ?: "–")
                 .put("mic", mic.wire).put("audio", helper.audioLevel())
             diag.add(o, context)
@@ -1576,7 +1589,7 @@ class Hub(private val app: TetherApp) : ConnectionListener {
             val changed = o !== announcedOwner
             announcedOwner = o
             // A call whose audio went back to this phone (only zeros heard) stays here; the next call tries again.
-            if (CallRegistry.active().isEmpty()) givenBack = false
+            if (!CallRegistry.hasAnyCall()) givenBack = false
             val want = o != null && o.isUp && CallRegistry.wantsAudio() && !paused && !helper.audioBlocked() && !givenBack
             // The client's link dropped mid-call: wait a little for it to come back (AudioOwner.HOLD_MS) instead of
             // giving the call to the phone's earpiece for the few seconds a relink takes (issue #13).

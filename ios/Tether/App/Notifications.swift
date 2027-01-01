@@ -112,7 +112,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         guard let expiry = Signing.expiry, let delay = Signing.reminderDelay(expiry: expiry, now: Date()) else { return }
         let content = UNMutableNotificationContent()
         content.title = String(localized: "Renewal")
-        content.body = String(localized: "Refresh Cellular in your installation app before the signature expires tomorrow.")
+        content.body = String(localized: "Refresh Neda in your installation app before the signature expires tomorrow.")
         center.add(UNNotificationRequest(identifier: id, content: content,
             trigger: UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)))
     }

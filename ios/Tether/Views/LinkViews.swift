@@ -51,7 +51,7 @@ struct LinkView: View {
                                 }
                             }
                             if model.linkState == .searching {
-                                Text("Open Tether on the Android phone and check that Bluetooth is enabled on both devices.")
+                                Text("Open Phone on the Android phone and check that Bluetooth is enabled on both devices.")
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                             } else if case .connected(let t) = model.linkState {
@@ -87,7 +87,7 @@ struct LinkView: View {
 
                     Section {
                         Label {
-                            Text("Tether keeps the link in the background and when the screen is locked. Swiping Tether away in the app switcher stops it until you open it again: iOS does not relaunch a force-quit app for Bluetooth.")
+                            Text("Neda keeps the link in the background and when the screen is locked. Swiping Neda away in the app switcher stops it until you open it again: iOS does not relaunch a force-quit app for Bluetooth.")
                                 .font(.footnote)
                         } icon: {
                             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
@@ -360,7 +360,7 @@ struct LinkView: View {
         case .connecting, .handshaking: return String(localized: "Connecting…")
         case .searching: return model.isPaired ? String(localized: "Searching for Android phone…") : String(localized: "Not paired")
         case .poweredOff: return String(localized: "Bluetooth is off")
-        case .unauthorized: return String(localized: "Allow Bluetooth for Tether in Settings")
+        case .unauthorized: return String(localized: "Allow Bluetooth for Neda in Settings")
         case .unpaired: return String(localized: "Not paired")
         }
     }
@@ -432,7 +432,7 @@ private struct FirstCallView: View {
     private var readiness: LocalizedStringKey {
         guard model.linkState.isConnected else { return "Reconnect to the SIM phone to check call setup." }
         guard let status = model.liveStatus else { return "Waiting for call setup from the SIM phone." }
-        if !status.dialer { return "Set Tether as the default phone app on the SIM phone before testing." }
+        if !status.dialer { return "Set Phone as the default phone app on the SIM phone for full call controls (hold, DTMF)." }
         if status.helper.audioUnavailable || status.helper.audioBlocked {
             return "You can control calls here. Call audio stays on the SIM phone."
         }
@@ -510,12 +510,12 @@ private struct SetupGuideSection: View {
         }
 
         Section {
-            step(1, title: "Set up Tether on Android",
-                 detail: "On the phone with the SIM, install Tether and complete its setup.")
+            step(1, title: "Set up Phone on Android",
+                 detail: "On the phone with the SIM, install Phone and complete its setup.")
             step(2, title: "Show the pairing code",
-                 detail: "In Tether on Android, tap Pair iPhone. The QR code is available for five minutes.")
+                 detail: "In Phone on Android, tap Pair iPhone. The QR code is available for five minutes.")
             step(3, title: "Scan with this device",
-                 detail: "Keep both phones nearby. Scan it here, or point this iPhone's Camera at it and tap Open in Cellular. You can also enter the code manually from the scanner.")
+                 detail: "Keep both phones nearby. Scan it here, or point this iPhone's Camera at it and tap Open in Neda. You can also enter the code manually from the scanner.")
         } header: {
             Text("Set up")
         } footer: {

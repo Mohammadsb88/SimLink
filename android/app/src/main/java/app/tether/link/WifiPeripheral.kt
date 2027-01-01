@@ -282,7 +282,7 @@ class WifiPeripheral(
         if (registration != null && registeredPort == p) return
         unregisterService()
         val info = NsdServiceInfo().apply {
-            serviceName = "SimLink-${Build.MODEL.take(12).replace(Regex("[^A-Za-z0-9-]"), "")}"
+            serviceName = "Phone-${Build.MODEL.take(12).replace(Regex("[^A-Za-z0-9-]"), "")}"
             serviceType = SERVICE_TYPE
             port = p
         }

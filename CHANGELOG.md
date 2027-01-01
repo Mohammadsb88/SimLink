@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 1.4.1 — 2027-01-02
+
+- **MediaTek call audio fix:** Skip `MODE_CALL_REDIRECT` on MediaTek chipsets (e.g., Xiaomi 13T `mt6895`) where redirect audio modes freeze call capture and uplink injection, using `Set_SpeechCall_UL_Mute` + `UplinkCheck` and `playbackHeadPosition` fallback instead.
+- **Reliable call answering & tracking without replacing default dialer:** Added `TetherCompanionInCallService` (`CALL_COMPANION_APP` + `MANAGE_ONGOING_CALLS`) and a `TelephonyCallback` / `TelecomManager` fallback tracker integrated with `PreciseCalls` so calls always ring and can be answered/ended from iPhone even when another phone app holds `ROLE_DIALER`.
+- **Background Wi-Fi + BLE standby stability:** Keep CoreBluetooth connected to `WAKE_CHAR` in standby while Wi-Fi Hotspot carries data and audio, and trigger BLE wake notifications alongside Wi-Fi call updates so suspended iPhones wake and ring reliably.
+- **App renaming:** Renamed the Android app to **Phone** (**تلفن**) keeping the handset logo, and the iOS app to **Neda** (**ندا**).
+
 ## 1.4.0 — 2027-01-01
 
 - **Hotspot Wi-Fi direct link (SimLink):** Dual-transport link over local Wi-Fi and Android hotspot (`ap0`/`swlan0` TCP port `47820` + Bonjour `_tether._tcp`), carrying the same P-256 + AES-256-GCM encrypted sessions and 16 kHz Opus call audio alongside BLE wake/fallback.

@@ -36,7 +36,7 @@ def make(a):
         raise SystemExit(f"{a.ipa}: no app icon in the bundle")
     if info.get("CFBundleShortVersionString") != a.version.split("-")[0]:
         raise SystemExit(f"IPA version {info.get('CFBundleShortVersionString')} is not {a.version}")
-    notes = open(a.notes_file, encoding="utf-8").read().strip() if a.notes_file else f"Tether {a.version}"
+    notes = open(a.notes_file, encoding="utf-8").read().strip() if a.notes_file else f"Neda {a.version}"
     version = {
         "version": info["CFBundleShortVersionString"],
         "buildVersion": str(info["CFBundleVersion"]),
@@ -47,21 +47,21 @@ def make(a):
         "minOSVersion": info.get("MinimumOSVersion", "16.0"),
     }
     source = {
-        "name": "Tether",
+        "name": "Neda",
         "identifier": "app.tether.source",
         "subtitle": "Your Android phone's calls and texts on your iPhone",
-        "description": "The iPhone app of Tether. It needs the Tether app on an Android phone that holds the SIM cards.",
+        "description": "Neda brings calls, SMS, contacts and call history from your Android Phone app over Wi-Fi Hotspot and Bluetooth.",
         "iconURL": f"{RAW}/ios/Tether/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
         "website": REPO,
         "tintColor": "#1E88E5",
         "apps": [{
-            "name": info.get("CFBundleDisplayName") or info.get("CFBundleName", "Tether"),
+            "name": info.get("CFBundleDisplayName") or info.get("CFBundleName", "Neda"),
             "bundleIdentifier": info["CFBundleIdentifier"],
-            "developerName": "The Tether authors",
+            "developerName": "Mohammadsb88",
             "subtitle": "Calls, texts and contacts of your Android phone",
             "localizedDescription": (
-                "Tether puts an Android phone's calls, SMS, contacts and call history on your iPhone over an end-to-end "
-                "encrypted Bluetooth link, with no server and no account. Install the Tether app on the Android phone "
+                "Neda puts an Android phone's calls, SMS, contacts and call history on your iPhone over an end-to-end "
+                "encrypted Wi-Fi Hotspot & Bluetooth link, with no server and no account. Install the Phone app on the Android phone "
                 "with the SIM cards first, then pair with its QR code. Guide: " + REPO + "/blob/main/docs/INSTALL.md"),
             "iconURL": f"{RAW}/ios/Tether/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
             "tintColor": "#1E88E5",

@@ -42,7 +42,7 @@
 	<key>TetherCommunicationNotifications</key>
 	<string>$(TETHER_COMM_NOTIFICATIONS)</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Tether connects to your Android phone over Bluetooth to bring its calls and messages to this iPhone.</string>
+	<string>Neda connects to your Android phone over Bluetooth to bring its calls and messages to this iPhone.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Contacts you choose on this iPhone are copied to your Android phone, and, if you turn on "Copy contacts to this iPhone", the Android phone's contacts are copied into a Tether group here.</string>
 	<key>NSCameraUsageDescription</key>
@@ -50,7 +50,7 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Your voice is sent to the Android phone during calls.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>SimLink connects to your Android phone over your local Wi-Fi or hotspot for low-latency calls and sync.</string>
+	<string>Neda connects to your Android phone over your local Wi-Fi or hotspot for low-latency calls and sync.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_tether._tcp</string>

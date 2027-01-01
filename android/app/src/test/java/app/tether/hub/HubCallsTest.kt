@@ -3,6 +3,7 @@ package app.tether.hub
 import android.telecom.Call
 import android.telecom.TelecomManager
 import app.tether.core.T
+import app.tether.telecom.CallRegistry
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -153,5 +154,22 @@ class HubCallsTest {
             Phone.ring("+10000000001")
             assertEquals("+10000000001", c.await(T.CALL_STATE).b.getString("num"))
         } finally { app.hub.onlyKind = null }
+    }
+
+    @Test fun fallbackTrackerReportsCallsAndAudioStateWithoutDefaultDialer() {
+        val c = FakeClient(app).connect()
+        CallRegistry.onFallbackCallState(Phone.SUB_A, android.telephony.TelephonyManager.CALL_STATE_RINGING, "+10000000005")
+        Phone.idle()
+        val ringing = c.await(T.CALL_STATE) { it.b.optString("state") == "ringing" }
+        assertEquals("+10000000005", ringing.b.getString("num"))
+        assertEquals(1, CallRegistry.anyCallCount())
+        CallRegistry.onFallbackCallState(Phone.SUB_A, android.telephony.TelephonyManager.CALL_STATE_OFFHOOK, null)
+        Phone.idle()
+        val active = c.await(T.CALL_STATE) { it.b.optString("state") == "active" }
+        assertEquals(ringing.b.getString("cid"), active.b.getString("cid"))
+        assertTrue(CallRegistry.hasActiveCall())
+        CallRegistry.onFallbackCallState(Phone.SUB_A, android.telephony.TelephonyManager.CALL_STATE_IDLE, null)
+        Phone.idle()
+        c.await(T.CALL_STATE) { it.b.optString("state") == "ended" }
     }
 }

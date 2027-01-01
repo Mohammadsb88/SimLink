@@ -766,10 +766,12 @@ object HelperMain {
                     val inj = inject
                     if (inj !== lastInj) { if (lastInj != null) w.rearmUplink(); lastInj = inj; lastPlayed = -1 }
                     val played = inj?.playedFrames() ?: -1
-                    val delta = if (played >= 0 && lastPlayed >= 0) played - lastPlayed else -1
+                    val rawDelta = if (played >= 0 && lastPlayed >= 0) played - lastPlayed else -1
                     lastPlayed = played
                     val writes = stats.upWrites
                     val waiting = inj != null && (writes > lastWrites || up.size > 0)
+                    val stalledWrite = inj != null && CallForward.trustsTimestamp(inj.name) && writes > 0 && writes == lastWrites && up.size > 0 && played < 0
+                    val delta = if (stalledWrite) 0L else rawDelta
                     lastWrites = writes
                     // The track taken clearly slower than real time over 10 s of the active call (issue #14): said once, and
                     // the next inject method tried (#104: a Xiaomi took `intercept` at ~14.8 kHz and the far end heard
@@ -888,12 +890,13 @@ object HelperMain {
                 MicPath.Setting.MUTE -> if (legacyNoMute) LocalMutes.Plan.NONE else LocalMutes.manualPlan(CallAudio.silence, muteMemory, inject?.name, CallAudio.codecMic)
                 MicPath.Setting.AUTO -> {
                     val callMode = CallAudio.audioMode()
+                    val mediatek = CallAudio.silence == CallAudio.Silence.MEDIATEK
                     val r = MicPath.choose(android.os.Build.VERSION.SDK_INT, mic, callMode, inject?.name, CallAudio.screeningSupported(), redirectMemory,
-                        samsung = CallAudio.hasSamsungCallMute)
+                        samsung = CallAudio.hasSamsungCallMute, mediatek = mediatek)
                     if (r != null) { startRedirect(rate, r); fallbackPending = true; LocalMutes.Plan.NONE }
                     else {
                         val p = LocalMutes.autoPlan(CallAudio.silence, muteMemory, injecting = inject != null, inject = inject?.name, codecMic = CallAudio.codecMic)
-                        autoNote = MicPath.noRedirectWhy(android.os.Build.VERSION.SDK_INT, inject?.name, callMode, redirectMemory, CallAudio.hasSamsungCallMute) + "; " + autoMuteNote(p)
+                        autoNote = MicPath.noRedirectWhy(android.os.Build.VERSION.SDK_INT, inject?.name, callMode, redirectMemory, CallAudio.hasSamsungCallMute, mediatek) + "; " + autoMuteNote(p)
                         p
                     }
                 }
@@ -947,29 +950,31 @@ object HelperMain {
                 if (g.check != null) cap = try { CallAudio.openCapture("voice_uplink", rate).also { c -> halts.add { c.halt() } } } catch (t: Throwable) {
                     g.uplinkUnavailable("voice_uplink capture: ${CallAudio.describe(t)}"); null
                 }
-                val buf = ShortArray(rate / 50)
-                var last = ""
-                try {
-                    meter.take(); downMeter.take()
-                    while (running && redirectGen == gen) {
-                        var window: UplinkCheck.Window? = null
-                        val c = cap
-                        if (c != null && g.check?.done == false) {
+                val latestWindow = java.util.concurrent.atomic.AtomicReference<UplinkCheck.Window?>(null)
+                val upCheckThread = if (cap != null) Thread({
+                    val buf = ShortArray(rate / 50)
+                    try {
+                        while (running && redirectGen == gen && g.check?.done == false) {
                             var frames = 0; var sum = 0.0
                             while (frames < 50 && running && redirectGen == gen) {
-                                val n = c.read(buf)
-                                if (n < 0) { g.uplinkUnavailable("voice_uplink capture stopped ($n)"); break }
+                                val n = cap.read(buf)
+                                if (n < 0) { g.uplinkUnavailable("voice_uplink capture stopped ($n)"); return@Thread }
                                 if (n == 0) { Thread.sleep(2); continue }
                                 sum += CallAudio.rms(buf, n); frames++
                             }
                             val (speech, speechRms) = meter.take()
-                            if (frames >= 50) window = UplinkCheck.Window(speech, speechRms, sum / frames)
-                        } else {
-                            if (c != null) { c.stop(); cap = null }
-                            repeat(10) { if (running && redirectGen == gen) Thread.sleep(100) }
-                            meter.take()
+                            if (frames >= 50) latestWindow.set(UplinkCheck.Window(speech, speechRms, sum / frames))
                         }
+                    } finally { cap.stop() }
+                }, "redirect-uplink").apply { isDaemon = true; start() } else null
+                var last = ""
+                try {
+                    meter.take(); downMeter.take()
+                    while (running && redirectGen == gen) {
+                        repeat(10) { if (running && redirectGen == gen) Thread.sleep(100) }
                         if (!running || redirectGen != gen) break
+                        val window = latestWindow.getAndSet(null)
+                        if (upCheckThread == null || g.check?.done != false) meter.take()
                         val (df, dnz) = downMeter.take()
                         when (g.second(RedirectGuard.Second(df, dnz, CallAudio.audioMode(), window))) {
                             RedirectGuard.Action.APPLY, RedirectGuard.Action.REASSERT -> {
@@ -985,7 +990,7 @@ object HelperMain {
                         val now = "${g.state}|${g.verdict}|${g.note}|${g.check?.state}|${g.reasserts}|${plan.micMuted}"
                         if (now != last) { last = now; ShellEnv.log("redirect: ${g.state.wire} ${g.verdict?.wire ?: ""} ${g.note}"); reportUplink() }
                     }
-                } finally { cap?.stop() }
+                } finally { cap?.halt(); cap?.stop() }
             }, "redirect").apply { start() })
         }
 

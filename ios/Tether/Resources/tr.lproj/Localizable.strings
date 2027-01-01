@@ -1,6 +1,6 @@
 /* Turkish (Türkçe), best effort (#39): a string missing here shows in English. Keys are the English text. */
 "All" = "Tümü";
-"Allow Bluetooth for Tether in Settings" = "Ayarlar'da Tether için Bluetooth'a izin verin";
+"Allow Bluetooth for Neda in Settings" = "Ayarlar'da Neda için Bluetooth'a izin verin";
 "Android phone silent" = "Android telefon sessizde";
 "Audio helper" = "Ses yardımcısı";
 "Battery" = "Pil";
@@ -44,7 +44,7 @@
 "Off" = "Kapalı";
 "On" = "Açık";
 "On the Android phone, open Tether and tap Pair iPhone, then scan the code. Calls, messages, contacts and call history stay between the two phones; there is no server." = "Android telefonda Tether'ı açın ve iPhone'u eşleştir'e dokunun, sonra kodu tarayın. Aramalar, mesajlar, kişiler ve arama geçmişi iki telefon arasında kalır; sunucu yoktur.";
-"Open Tether on the Android phone and check that Bluetooth is enabled on both devices." = "Android telefonda Tether’ı açın ve her iki cihazda da Bluetooth’un açık olduğunu kontrol edin.";
+"Open Phone on the Android phone and check that Bluetooth is enabled on both devices." = "Android telefonda Phone uygulamasını açın ve her iki cihazda da Bluetooth’un açık olduğunu kontrol edin.";
 "Other" = "Diğer";
 "Pair" = "Eşleştir";
 "Pair again" = "Yeniden eşleştir";
@@ -99,7 +99,7 @@
 "Touch to return to call" = "Aramaya dönmek için dokunun";
 "Message too long" = "Mesaj çok uzun";
 "Will send when the Android phone is back in reach" = "Android telefon yeniden erişilebilir olunca gönderilecek";
-"Tether keeps the link in the background and when the screen is locked. Swiping Tether away in the app switcher stops it until you open it again: iOS does not relaunch a force-quit app for Bluetooth." = "Tether bağlantıyı arka planda ve ekran kilitliyken sürdürür. Tether'ı uygulama değiştiricide kaydırarak kapatmak, onu yeniden açana kadar durdurur: iOS, zorla kapatılan bir uygulamayı Bluetooth için yeniden başlatmaz.";
+"Neda keeps the link in the background and when the screen is locked. Swiping Neda away in the app switcher stops it until you open it again: iOS does not relaunch a force-quit app for Bluetooth." = "Neda bağlantıyı arka planda ve ekran kilitliyken sürdürür. Neda'yı uygulama değiştiricide kaydırarak kapatmak, onu yeniden açana kadar durdurur: iOS, zorla kapatılan bir uygulamayı Bluetooth için yeniden başlatmaz.";
 "Text Message · SMS" = "Kısa Mesaj · SMS";
 "Not Delivered" = "İletilmedi";
 "Sending…" = "Gönderiliyor…";
@@ -244,12 +244,12 @@
 "Set up" = "Kur";
 "Connect your Android phone" = "Android telefonunuzu bağlayın";
 "Use your Android SIM for calls and texts on this device." = "Android SIM'inizi bu cihazda arama ve mesajlar için kullanın.";
-"Set up Tether on Android" = "Tether'ı Android'de kurun";
-"On the phone with the SIM, install Tether and complete its setup." = "SIM kartlı telefona Tether'ı yükleyin ve kurulumunu tamamlayın.";
+"Set up Phone on Android" = "Phone'u Android'de kurun";
+"On the phone with the SIM, install Phone and complete its setup." = "SIM kartlı telefona Phone'u yükleyin ve kurulumunu tamamlayın.";
 "Show the pairing code" = "Eşleştirme kodunu göster";
-"In Tether on Android, tap Pair iPhone. The QR code is available for five minutes." = "Android'deki Tether'da iPhone'u eşleştir'e dokunun. QR kod beş dakika boyunca kullanılabilir.";
+"In Phone on Android, tap Pair iPhone. The QR code is available for five minutes." = "Android'deki Phone'da iPhone'u eşleştir'e dokunun. QR kod beş dakika boyunca kullanılabilir.";
 "Scan with this device" = "Bu cihazla tarayın";
-"Keep both phones nearby. Scan it here, or point this iPhone's Camera at it and tap Open in Cellular. You can also enter the code manually from the scanner." = "İki telefonu da yakında tutun. Kodu burada tarayın veya bu iPhone'un Kamera'sını ona tutup Cellular'da Aç'a dokunun. Kodu tarayıcıdan elle de girebilirsiniz.";
+"Keep both phones nearby. Scan it here, or point this iPhone's Camera at it and tap Open in Neda. You can also enter the code manually from the scanner." = "İki telefonu da yakında tutun. Kodu burada tarayın veya bu iPhone'un Kamera'sını ona tutup Neda'da Aç'a dokunun. Kodu tarayıcıdan elle de girebilirsiniz.";
 "Turn on Bluetooth in Settings on this device before pairing." = "Eşleştirmeden önce bu cihazda Ayarlar'dan Bluetooth'u açın.";
 "Scan Pairing Code" = "Eşleştirme Kodunu Tara";
 "Calls and texts stay on your devices and travel over an encrypted Bluetooth link." = "Aramalar ve mesajlar cihazlarınızda kalır ve şifreli bir Bluetooth bağlantısı üzerinden gider.";
@@ -329,7 +329,7 @@
 "Call setup" = "Arama kurulumu";
 "Reconnect to the SIM phone to check call setup." = "Arama kurulumunu kontrol etmek için SIM telefonuna yeniden bağlanın.";
 "Waiting for call setup from the SIM phone." = "SIM telefonundan arama kurulumu bekleniyor.";
-"Set Tether as the default phone app on the SIM phone before testing." = "Test etmeden önce Tether'i SIM telefonunda varsayılan telefon uygulaması yapın.";
+"Set Phone as the default phone app on the SIM phone for full call controls (hold, DTMF)." = "Tam arama denetimleri (bekletme, tuş takımı) için Phone'u SIM telefonunda varsayılan telefon uygulaması yapın.";
 "You can control calls here. Call audio stays on the SIM phone." = "Aramaları buradan yönetebilirsiniz. Arama sesi SIM telefonunda kalır.";
 "Connect the SIM phone to Wi-Fi to start the audio helper." = "Ses yardımcısını başlatmak için SIM telefonunu Wi-Fi'a bağlayın.";
 "Start the audio helper on the SIM phone to test call audio here." = "Arama sesini burada test etmek için SIM telefonunda ses yardımcısını başlatın.";
@@ -363,7 +363,7 @@
 "%@ battery at %d%%" = "%@ pil düzeyi %d%%";
 
 "Ringing…" = "Çalıyor…";
-"Refresh Cellular in your installation app before the signature expires tomorrow." = "İmza yarın sona ermeden önce Cellular uygulamasını yüklediğiniz araçtan yenileyin.";
+"Refresh Neda in your installation app before the signature expires tomorrow." = "İmza yarın sona ermeden önce Neda uygulamasını yüklediğiniz araçtan yenileyin.";
 "Muted messages" = "Sessize alınan mesajlar";
 "Blocked messages" = "Engellenen mesajlar";
 "Hotspot HD Audio" = "Hotspot HD Ses";

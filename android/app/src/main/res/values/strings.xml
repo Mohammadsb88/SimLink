@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Tether</string>
-    <string name="dialer_label">Tether phone</string>
+    <string name="app_name">Phone</string>
+    <string name="dialer_label">Phone</string>
     <string name="channel_link">Link</string>
     <string name="channel_calls">Calls</string>
     <string name="channel_setup">Setup</string>
@@ -11,7 +11,7 @@
     <string name="find_stop">Stop</string>
     <string name="notif_link_waiting">Waiting for iPhone</string>
     <string name="notif_link_connected">Connected to iPhone</string>
-    <string name="notif_link_unpaired">Not paired. Open Tether to pair.</string>
+    <string name="notif_link_unpaired">Not paired. Open Phone to pair.</string>
     <string name="notif_bt_off">Bluetooth is off</string>
 
     <string name="section_link">iPhone link</string>
@@ -22,7 +22,7 @@
     <string name="state_unpaired">Not paired</string>
     <string name="state_bt_off">Bluetooth off</string>
     <string name="pair_iphone">Pair iPhone</string>
-    <string name="pair_hint">On the iPhone, open the Camera, point it at this code and tap Open in Cellular (or in Cellular: Link › Pair with Android phone). Allow Bluetooth when the iPhone asks. The code works once and expires in 5 minutes.</string>
+    <string name="pair_hint">On the iPhone, open the Camera, point it at this code and tap Open in Neda (or in Neda: Link › Pair with Android phone). Allow Bluetooth when the iPhone asks. The code works once and expires in 5 minutes.</string>
     <string name="pair_expires">Expires in %1$d s</string>
     <string name="unpair">Unpair</string>
 
@@ -271,7 +271,7 @@
     <string name="ui_updates_tap">Tap to check for updates</string>
     <string name="ui_pair_iphone">Pair your iPhone</string>
     <string name="ui_pair_another">Pair another device</string>
-    <string name="ui_footer_github">Tether %1$s · open source on GitHub</string>
+    <string name="ui_footer_github">Phone %1$s · open source on GitHub</string>
     <string name="ui_bt_off_title">Bluetooth is off</string>
     <string name="ui_bt_off_body">The iPhone can\'t reach this phone until Bluetooth is on.</string>
     <string name="ui_open_settings">Open settings</string>
@@ -284,7 +284,7 @@
     <string name="ui_audio_blocked_title">This phone blocks call audio</string>
     <string name="ui_pair_title">Pair a device</string>
     <string name="ui_pair_scan">Scan with the iPhone\'s camera</string>
-    <string name="ui_pair_scan_sub">Then tap Open in Cellular and allow Bluetooth when asked.</string>
+    <string name="ui_pair_scan_sub">Then tap Open in Neda and allow Bluetooth when asked.</string>
     <string name="ui_expires_in">Expires in %1$d:%2$02d</string>
     <string name="ui_pair_old_app">Code for Cellular 1.1</string>
     <string name="ui_code_expired">The code has expired</string>
@@ -314,11 +314,11 @@
     <string name="ui_link_log_sub">Link, call audio and microphone events</string>
     <string name="ui_report_sub">Numbers, names and message text are left out</string>
     <string name="ui_project">Project</string>
-    <string name="ui_github">Tether on GitHub</string>
+    <string name="ui_github">Project on GitHub</string>
     <string name="ui_github_sub">Guides, releases and source code</string>
     <string name="ui_report_issue">Report a problem on GitHub</string>
     <string name="ui_report_issue_sub">Attach the problem report to your issue</string>
-    <string name="ui_licence">Tether %1$s · MIT licence</string>
+    <string name="ui_licence">Phone %1$s · MIT licence</string>
     <plurals name="ui_steps_left">
         <item quantity="one">%1$d step left</item>
         <item quantity="other">%1$d steps left</item>

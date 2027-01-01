@@ -125,10 +125,12 @@ object MicPath {
      * reports, 2026-11-25). Modes that passed a check stay usable.
      */
     fun choose(sdk: Int, setting: Setting, callMode: Int, inject: String?, screeningSupported: Boolean,
-               memory: Map<Redirect, Verdict>, samsung: Boolean = false): Redirect? {
+               memory: Map<Redirect, Verdict>, samsung: Boolean = false, mediatek: Boolean = false): Redirect? {
         // Never on Samsung: on the A54 the downlink went silent in the mode, on a Galaxy A73 the phone's call audio stayed
         // broken until a reboot after it (issue #13). Samsung's Exynos phones use the vendor's mic key instead.
-        if (setting != Setting.AUTO || inject != "intercept" || samsung) return null
+        // Never on MediaTek: MODE_CALL_REDIRECT freezes AudioALSAHardware call capture/injection on Dimensity chips (mt6895);
+        // MediaTek uses Set_SpeechCall_UL_Mute instead.
+        if (setting != Setting.AUTO || inject != "intercept" || samsung || mediatek) return null
         val ladder = Redirect.ladder(callMode, screeningSupported)
         val blind = blindUplink(callMode, memory)
         return ladder.firstOrNull { sdk >= it.minSdk && memory[it]?.usable != false && !(blind && memory[it] == null) }
@@ -147,8 +149,9 @@ object MicPath {
     /**
      * Why [Setting.AUTO] has no redirect mode for this call (INFO `mic.note`), from what [choose] was given.
      */
-    fun noRedirectWhy(sdk: Int, inject: String?, callMode: Int, memory: Map<Redirect, Verdict>, samsung: Boolean = false): String = when {
+    fun noRedirectWhy(sdk: Int, inject: String?, callMode: Int, memory: Map<Redirect, Verdict>, samsung: Boolean = false, mediatek: Boolean = false): String = when {
         samsung -> "no redirect mode on Samsung phones (it silenced their call audio)"
+        mediatek -> "no redirect mode on MediaTek phones (it stalled their call audio)"
         sdk < 33 -> "no redirect mode before Android 13"
         inject != "intercept" -> "no redirect mode without the interception API (inject ${inject ?: "none"})"
         Redirect.ladder(callMode, true).isEmpty() -> "no redirect mode in ${Mode.name(callMode)}"

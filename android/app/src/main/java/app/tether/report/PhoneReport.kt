@@ -164,7 +164,7 @@ object PhoneReport {
         s.kv("Samsung call forwarding", CallAudioReport.callFwdReport(helper.lastCallFwd, a.callFwdMemory()))
         s.kv("Silence method", CallAudio.silence.name.lowercase())
         s.kv("Preferred inject method / buffer", app.hub.uplinkPreference.let { p -> p.preferred.wire + (if (p.selection != UplinkPreference.Method.AUTO) " (manual)" else "") } + " / ${app.prefs.getInt("inject_ms", 40)} ms")
-        s.kv("Calls now", CallRegistry.list().size).kv("A call is active", CallRegistry.hasActiveCall()).kv("Call audio bridged now", a.running)
+        s.kv("Calls now", CallRegistry.anyCallCount()).kv("A call is active", CallRegistry.hasActiveCall()).kv("Call audio bridged now", a.running)
         if (a.running) s.kv("This call is on the test line", a.onlyTestLine())
         s.kv("Helper status", a.helperStatus())
         s.kv("Last start INFO", helper.lastInfo).kv("Last uplink report", helper.lastUplink).kv("Last mic report", helper.lastMic)

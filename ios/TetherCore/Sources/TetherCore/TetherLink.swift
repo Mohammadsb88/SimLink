@@ -222,14 +222,19 @@ public final class TetherLink: NSObject {
             log("wifi ready, waiting for active call to finish before switching")
             return
         }
-        if session != nil || settingUp || peripheral != nil {
+        if session != nil || settingUp {
+            // Keep the BLE peripheral connection alive in wake-standby mode so Android's WAKE_CHAR
+            // can still wake this app when the screen is locked and iOS suspends the Wi-Fi socket.
             resetSession(reason: "switching to wifi")
-            if let p = peripheral {
-                if p.state == .connected { cancelledByUs = p.identifier }
-                central.cancelPeripheralConnection(p)
-                peripheral = nil
+        }
+        if peripheral == nil, central.state == .poweredOn {
+            if let id = store.peripheralID, let p = central.retrievePeripherals(withIdentifiers: [id]).first {
+                peripheral = p
+                p.delegate = self
+                central.connect(p, options: [CBConnectPeripheralOptionNotifyOnDisconnectionKey: false])
+            } else {
+                central.scanForPeripherals(withServices: [TetherUUID.service], options: nil)
             }
-            central.stopScan()
         }
         settingUp = true
         armSetupWatchdog()
@@ -420,6 +425,7 @@ public final class TetherLink: NSObject {
     /// iOS keeps the app suspended (timers do not run then, so a timer-only retry could wait minutes for the
     /// next wake-up). After repeated failures a short timer adds a pause before the next attempt.
     private func reconnectSoon() {
+        if isPaired { wifi?.kick() }
         let now = Date()
         let step = ReconnectPolicy.next(failures: failures, now: now)
         failures = step.failures
@@ -611,7 +617,7 @@ public final class TetherLink: NSObject {
                 log("paired")
             }
             if let p = peripheral { store.peripheralID = p.identifier }
-            central.stopScan()
+            if transport != "wifi" || peripheral != nil { central.stopScan() }
             state = .connected(transport: transport)
             sessionSince = Date()
             restartsOnOpenConnection = 0
@@ -663,6 +669,7 @@ public final class TetherLink: NSObject {
             }
         case .newSession:
             log("woken by the Android phone without a session: setting one up")
+            wifi?.kick()
             if let p = peripheral, p.state == .connected { failAndRetry("woken without a session") } else { reconnectSoon() }
         case .ignore:
             break
@@ -712,7 +719,7 @@ extension TetherLink: CBCentralManagerDelegate {
 
     public func centralManager(_ central: CBCentralManager, didDiscover p: CBPeripheral,
                                advertisementData: [String: Any], rssi RSSI: NSNumber) {
-        guard isPaired, transport != "wifi" else { return }
+        guard isPaired else { return }
         if foreign.ignores(p.identifier, now: Date()) { return }
         if let cur = peripheral {
             if cur.state == .connected || cur.identifier == p.identifier && cur.state == .connecting { return }
@@ -721,20 +728,29 @@ extension TetherLink: CBCentralManagerDelegate {
         }
         log("discovered \(p.identifier) rssi \(RSSI)")
         central.stopScan()
+        if transport == "wifi" {
+            peripheral = p
+            p.delegate = self
+            connectedThisAttempt = p.state == .connected
+            central.connect(p, options: [CBConnectPeripheralOptionNotifyOnDisconnectionKey: false])
+            return
+        }
         connect(p)
     }
 
     public func centralManager(_ central: CBCentralManager, didConnect p: CBPeripheral) {
-        guard transport != "wifi" else {
-            cancelledByUs = p.identifier
-            central.cancelPeripheralConnection(p)
-            return
-        }
         connectWatchdog?.cancel(); connectWatchdog = nil
         connectedThisAttempt = true
+        cancelledByUs = nil
+        if transport == "wifi" {
+            log("BLE standby connected for wakeups (\(p.identifier))")
+            store.peripheralID = p.identifier
+            p.delegate = self
+            p.discoverServices([TetherUUID.service])
+            return
+        }
         l2capOpenFailed = false; upgradeTries = 0
         log("connected \(p.identifier)")
-        cancelledByUs = nil
         state = .connecting
         if settingUp { return }
         settingUp = true
@@ -757,7 +773,16 @@ extension TetherLink: CBCentralManagerDelegate {
     public func centralManager(_ central: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
         // The disconnect we caused ourselves (failAndRetry already reconnected): not a second failure.
         if cancelledByUs == p.identifier { cancelledByUs = nil; log("disconnected (by us)"); return }
-        if transport == "wifi" { return }
+        if transport == "wifi" {
+            if p == peripheral { peripheral = nil }
+            if isPaired, central.state == .poweredOn,
+               let id = store.peripheralID, let next = central.retrievePeripherals(withIdentifiers: [id]).first {
+                peripheral = next
+                next.delegate = self
+                central.connect(next, options: [CBConnectPeripheralOptionNotifyOnDisconnectionKey: false])
+            }
+            return
+        }
         // A connect that never connected and ends without an error was cancelled by us (opening the app, the connect
         // watchdog): not a failure. Treating it as one tore down the connect that replaced it and, after three, put
         // the app into back-off right when it should connect (seen 2026-11-22 after closing and reopening the app).
@@ -811,8 +836,8 @@ extension TetherLink: CBPeripheralDelegate {
     }
 
     public func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor s: CBService, error: Error?) {
-        if refreshingCharacteristics {
-            // An L2CAP session kept across a services change: new handles for the wake notification, no new setup.
+        if refreshingCharacteristics || transport == "wifi" {
+            // An L2CAP or Wi-Fi session: subscribe to the wake characteristic only, no new L2CAP/GATT setup.
             refreshingCharacteristics = false
             for c in s.characteristics ?? [] {
                 switch c.uuid {

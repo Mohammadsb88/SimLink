@@ -144,12 +144,13 @@ final class WifiLink {
 
     private func attemptNext() {
         guard running, active == nil, probing == nil else { return }
-        var candidates: [(NWEndpoint, String)] = discovered.map { ($0, "bonjour") }
+        var candidates: [(NWEndpoint, String)] = []
         for ep in knownHints {
             if let port = NWEndpoint.Port(rawValue: ep.port) {
                 candidates.append((.hostPort(host: .init(ep.host), port: port), ep.text))
             }
         }
+        candidates.append(contentsOf: discovered.map { ($0, "bonjour") })
         guard !candidates.isEmpty else {
             tryConnectSoon(delay: 4.0)
             return

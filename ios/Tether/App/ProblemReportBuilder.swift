@@ -53,9 +53,10 @@ final class AppEvents: @unchecked Sendable {
 
     static func appLine() -> String {
         let info = Bundle.main.infoDictionary
+        let name = (info?["CFBundleDisplayName"] as? String) ?? "Neda"
         let v = info?["CFBundleShortVersionString"] as? String ?? "?"
         let b = info?["CFBundleVersion"] as? String ?? "?"
-        return "Cellular \(v) (\(b)) · iPhone app"
+        return "\(name) \(v) (\(b)) · iPhone app"
     }
 
     // MARK: Device
