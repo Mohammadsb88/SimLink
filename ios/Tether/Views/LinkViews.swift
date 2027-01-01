@@ -357,11 +357,11 @@ struct LinkView: View {
         case .connected(let t):
             let kind = t == "wifi" ? "Wi-Fi Hotspot" : (t == "l2cap" ? "L2CAP" : "GATT")
             return String(localized: "Connected over \(kind)")
-        case .connecting, .handshaking: String(localized: "Connecting…")
-        case .searching: model.isPaired ? String(localized: "Searching for Android phone…") : String(localized: "Not paired")
-        case .poweredOff: String(localized: "Bluetooth is off")
-        case .unauthorized: String(localized: "Allow Bluetooth for Tether in Settings")
-        case .unpaired: String(localized: "Not paired")
+        case .connecting, .handshaking: return String(localized: "Connecting…")
+        case .searching: return model.isPaired ? String(localized: "Searching for Android phone…") : String(localized: "Not paired")
+        case .poweredOff: return String(localized: "Bluetooth is off")
+        case .unauthorized: return String(localized: "Allow Bluetooth for Tether in Settings")
+        case .unpaired: return String(localized: "Not paired")
         }
     }
 }
